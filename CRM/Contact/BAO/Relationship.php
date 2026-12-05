@@ -1026,7 +1026,8 @@ LEFT JOIN  civicrm_country ON (civicrm_address.country_id = civicrm_country.id)
     // CRM-6181
     $where .= ' AND civicrm_contact.is_deleted = 0';
     if (!empty($params['membership_type_id']) && empty($params['relationship_type_id'])) {
-      $where .= self::membershipTypeToRelationshipTypes($params, $direction);
+      // Updates $params['relationship_type_id'], which is used below.
+      self::membershipTypeToRelationshipTypes($params, $direction);
     }
     if (!empty($params['relationship_type_id'])) {
       if (is_array($params['relationship_type_id'])) {
@@ -1434,6 +1435,9 @@ LEFT JOIN  civicrm_country ON (civicrm_address.country_id = civicrm_country.id)
           // @todo don't return relTypeId here - but it seems to be used later in a cryptic way (hint cryptic is not a complement).
           [$relTypeId, $isDeletable] = self::isInheritedMembershipInvalidated($membershipValues, $values, $cid);
           if ($isDeletable) {
+            if (!CRM_Core_Permission::check('delete in CiviMember')) {
+              continue;
+            }
             CRM_Member_BAO_Membership::deleteRelatedMemberships($membershipValues['owner_membership_id'], $membershipValues['contact_id']);
           }
           continue;
@@ -1442,6 +1446,9 @@ LEFT JOIN  civicrm_country ON (civicrm_address.country_id = civicrm_country.id)
           ($status & self::PAST) &&
           ($membershipValues['owner_membership_id'])
         ) {
+          if (!CRM_Core_Permission::check('delete in CiviMember')) {
+            continue;
+          }
           // If relationship is PAST and action is UPDATE then delete the RELATED membership
           CRM_Member_BAO_Membership::deleteRelatedMemberships($membershipValues['owner_membership_id'],
             $membershipValues['contact_id']
@@ -1490,7 +1497,9 @@ LEFT JOIN  civicrm_country ON (civicrm_address.country_id = civicrm_country.id)
               ) {
                 continue;
               }
-
+              if (!CRM_Core_Permission::check('delete in CiviMember')) {
+                continue;
+              }
               // delete the membership record for related contact before creating new membership record.
               CRM_Member_BAO_Membership::deleteRelatedMemberships($membershipId, $relatedContactId);
             }
@@ -1736,10 +1745,10 @@ AND cc.sort_name LIKE '%$name%'";
    * (as opposed to those who inherit a particular membership
    *
    * @param array $params
-   *   Api input array.
+   *   Api input array. Modified to set 'relationship_type_id'.
    * @param string $direction
    *
-   * @return array|void
+   * @return void
    * @throws \CRM_Core_Exception
    */
   public static function membershipTypeToRelationshipTypes(&$params, $direction = NULL) {
@@ -1753,7 +1762,7 @@ AND cc.sort_name LIKE '%$name%'";
       return NULL;
     }
     // if we don't have any contact data we can only filter on type
-    if (empty($params['contact_id']) && empty($params['contact_id_a']) && empty($params['contact_id_a'])) {
+    if (empty($params['contact_id']) && empty($params['contact_id_a']) && empty($params['contact_id_b'])) {
       $params['relationship_type_id'] = ['IN' => $relationshipTypes];
       return NULL;
     }
@@ -1761,6 +1770,7 @@ AND cc.sort_name LIKE '%$name%'";
       $relationshipDirections = (array) $membershipType['relationship_direction'];
       // if we have contact_id_a OR contact_id_b we can make a call here
       // if we have contact??
+      $types = [];
       foreach ($relationshipDirections as $index => $mtdirection) {
         if (isset($params['contact_id_a']) && $mtdirection == 'a_b' || $direction == 'a_b') {
           $types[] = $relationshipTypes[$index];
@@ -1771,9 +1781,6 @@ AND cc.sort_name LIKE '%$name%'";
       }
       if (!empty($types)) {
         $params['relationship_type_id'] = ['IN' => $types];
-      }
-      elseif (!empty($clauses)) {
-        return explode(' OR ', $clauses);
       }
       else {
         // effectively setting it to return no results

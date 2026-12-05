@@ -504,10 +504,13 @@ class CRM_Contribute_Form_Task_Invoice extends CRM_Contribute_Form_Task {
         return $html;
       }
       else {
-        CRM_Utils_PDF_Utils::html2pdf($messageInvoice, $pdfFileName, FALSE, $pdfFormat);
-        // functions call for adding activity with attachment
+        // Save the activity's copy before streaming the download. Rendering a PDF
+        // can fetch the site's own CSS and images over HTTP; after the response
+        // is complete, a reverse proxy may send that fetch down this request's
+        // keep-alive connection, to the worker that is waiting for it.
         $fileName = self::putFile($html, $pdfFileName, $pdfFormat);
         self::addActivities($subject, $contactIds, $fileName, $params);
+        CRM_Utils_PDF_Utils::html2pdf($messageInvoice, $pdfFileName, FALSE, $pdfFormat);
 
         CRM_Utils_System::civiExit();
       }
@@ -679,6 +682,12 @@ class CRM_Contribute_Form_Task_Invoice extends CRM_Contribute_Form_Task {
   private static function validateContributionIds(array $ids, ?int $contactID): bool {
     // Validate all contributions
     if (!CRM_Core_Permission::check('access CiviContribute')) {
+      // The route's access check (checkDownloadInvoice) compares the logged-in
+      // contact with $_GET['cid'], but the contact id here is read from
+      // $_REQUEST, where POST wins. Only the logged-in contact's own invoices.
+      if (empty($contactID) || $contactID !== (int) CRM_Core_Session::getLoggedInContactID()) {
+        return FALSE;
+      }
       $contributions = \Civi\Api4\Contribution::get(FALSE)
         ->addWhere('id', 'IN', $ids)
         ->addWhere('contact_id', '!=', $contactID)

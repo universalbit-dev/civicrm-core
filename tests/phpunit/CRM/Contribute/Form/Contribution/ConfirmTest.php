@@ -20,6 +20,8 @@ use Civi\Api4\PriceFieldValue;
 use Civi\Api4\PriceSet;
 use Civi\Api4\PriceSetEntity;
 use Civi\Api4\Product;
+use Civi\Api4\SiteEmailAddress;
+use Civi\Api4\UFGroup;
 use Civi\Test\ContributionPageTestTrait;
 use Civi\Test\FormTrait;
 
@@ -288,7 +290,7 @@ class CRM_Contribute_Form_Contribution_ConfirmTest extends CiviUnitTestCase {
   public function testPayNowPaymentPassesExistingInvoiceID(): void {
     $billingLocationTypeID = $this->getLocationTypeID('Billing');
     $individualID = $this->createLoggedInUser();
-    $paymentProcessorID = $this->paymentProcessorCreate(['payment_processor_type_id' => 'Dummy', 'is_test' => FALSE], 'dummy');
+    $paymentProcessorID = $this->paymentProcessorCreate(['payment_processor_type_id:name' => 'Dummy', 'is_test' => FALSE], 'dummy');
     $contributionPageID = $this->createContributionPage(['payment_processor' => $paymentProcessorID]);
     $contribution = $this->createTestEntity('Contribution', [
       'contact_id' => $individualID,
@@ -545,6 +547,31 @@ class CRM_Contribute_Form_Contribution_ConfirmTest extends CiviUnitTestCase {
     ] + $this->getBillingSubmitValues(), $this->getContributionPageID());
     $contribution = $this->callAPISuccessGetSingle('Contribution', ['contribution_page_id' => $this->getContributionPageID(), 'version' => 4]);
     $this->assertSame(655.0, $contribution['total_amount']);
+  }
+
+  /**
+   * Test the amount is assigned to the template as a number.
+   *
+   * Confirm.tpl and ThankYou.tpl format it with `|crmMoney`, which cannot
+   * parse an amount that has already been formatted for display.
+   *
+   * @dataProvider getThousandSeparators
+   *
+   * @param string $thousandSeparator
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testAmountIsAssignedUnformatted(string $thousandSeparator): void {
+    $this->setCurrencySeparators($thousandSeparator);
+    $this->contributionPageQuickConfigCreate([], [], FALSE, TRUE, TRUE, TRUE);
+    $form = $this->submitOnlineContributionForm([
+      'payment_processor_id' => $this->ids['PaymentProcessor']['dummy'],
+      'price_' . $this->ids['PriceField']['other_amount'] => $this->formatMoneyInput(1234.56),
+      'price_' . $this->ids['PriceField']['membership_amount'] => $this->ids['PriceFieldValue']['membership_general'],
+      'id' => $this->getContributionPageID(),
+    ] + $this->getBillingSubmitValues(), $this->getContributionPageID());
+    // 1234.56 other amount + 100 membership fee.
+    $form->checkTemplateVariable('amount', 1334.56);
   }
 
   /**
@@ -931,6 +958,37 @@ class CRM_Contribute_Form_Contribution_ConfirmTest extends CiviUnitTestCase {
       'Amount $100.00',
     ]);
     $this->assertMailSentContainingHeaderString('Test Frontend title');
+  }
+
+  /**
+   * Test that a profile set to notify on submission sends the notification.
+   *
+   * @see https://lab.civicrm.org/dev/core/-/issues/6970
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testSubmitSendsProfileNotification(): void {
+    // Profile notifications bounce if the site From address is still the placeholder.
+    SiteEmailAddress::update(FALSE)
+      ->addWhere('domain_id', '=', 'current_domain')
+      ->addWhere('is_default', '=', TRUE)
+      ->addValue('email', 'site@example.org')
+      ->execute();
+    $this->contributionPageWithPriceSetCreate();
+    UFGroup::update(FALSE)
+      ->addWhere('id', '=', $this->ids['UFGroup']['ContributionPage_post'])
+      ->addValue('notify', 'profile-notify@example.org')
+      ->execute();
+    $this->submitOnlineContributionForm([
+      'id' => $this->getContributionPageID(),
+      'first_name' => 'Dave',
+      'last_name' => 'Notified',
+      'price_' . $this->ids['PriceField']['radio_field'] => $this->ids['PriceFieldValue']['10_dollars'],
+    ] + $this->getBillingSubmitValues());
+
+    $this->assertMailSentCount(2);
+    $this->assertMailSentContainingHeaderString('profile-notify@example.org');
+    $this->assertMailSentContainingString('Notified');
   }
 
   public function testSubmitWithPremium(): void {
@@ -2402,6 +2460,37 @@ class CRM_Contribute_Form_Contribution_ConfirmTest extends CiviUnitTestCase {
     $this->assertEquals($membership['end_date'], $renewedMembership['end_date']);
     $recurringContribution = $this->callAPISuccess('contribution_recur', 'getsingle', ['id' => $newContribution['contribution_recur_id']]);
     $this->assertSame(2, $recurringContribution['contribution_status_id']);
+  }
+
+  /**
+   * A delayed recurring payment for a separately paid membership leaves the membership pending.
+   */
+  public function testSubmitMembershipBlockIsSeparatePaymentRecurDelayed(): void {
+    $this->createTestEntity('MembershipType', [
+      'name' => 'General',
+      'duration_unit' => 'year',
+      'duration_interval' => 1,
+      'period_type' => 'rolling',
+      'member_of_contact_id' => \CRM_Core_BAO_Domain::getDomain()->contact_id,
+      'financial_type_id:name' => 'Member Dues',
+      'minimum_fee' => 100,
+      'auto_renew' => 1,
+    ]);
+    $this->contributionPageQuickConfigCreate(['is_recur' => TRUE, 'recur_frequency_unit' => 'year'], [], TRUE);
+    $this->setDummyProcessorResult(['payment_status_id' => 2]);
+
+    $this->submitOnlineContributionForm([
+      'price_' . $this->ids['PriceField']['contribution_amount'] => $this->ids['PriceFieldValue']['contribution_amount_15'],
+      'price_' . $this->ids['PriceField']['membership_amount'] => $this->ids['PriceFieldValue']['membership_general'],
+      'auto_renew' => 1,
+      'is_recur' => 1,
+      'frequency_interval' => 1,
+      'frequency_unit' => 'year',
+    ] + $this->getBillingSubmitValues(), $this->getContributionPageID());
+
+    $membership = Membership::get(FALSE)->addSelect('status_id:name', 'contribution_recur_id')->execute()->single();
+    $this->assertNotNull($membership['contribution_recur_id']);
+    $this->assertSame('Pending', $membership['status_id:name']);
   }
 
   /**

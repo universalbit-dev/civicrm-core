@@ -1181,13 +1181,19 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
    *
    * @param CRM_Core_Form $form
    *   The form object.
-   * @param string $type
-   *   The type of custom group we are using.
+   * @param string|array $type
+   *   The entity type(s) the custom groups extend, e.g. ['Contact', 'Individual'].
+   *   Passing a quoted, comma-separated string ("'Contact', 'Individual'") is
+   *   deprecated since 6.22 and will be removed around 6.28 - pass an array.
    *
    * @return array
    * @throws \CRM_Core_Exception
    */
   public static function extractGetParams(&$form, $type) {
+    if (is_string($type) && str_contains($type, "'")) {
+      CRM_Core_Error::deprecatedWarning('Passing a quoted string of types to CRM_Core_BAO_CustomGroup::extractGetParams() is deprecated, pass an array e.g. [\'Contact\', \'Individual\']');
+      $type = explode(',', str_replace([' ', "'"], '', $type));
+    }
     if (empty($_GET)) {
       return [];
     }
@@ -1583,14 +1589,11 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
       return NULL;
     }
 
-    $tableName = CRM_Core_DAO::getFieldValue('CRM_Core_DAO_CustomGroup',
-      $gID,
-      'table_name'
-    );
+    $tableName = self::getGroup(['id' => $gID])['table_name'] ?? NULL;
 
     // Guard against missing tables (e.g. orphaned custom group records
     // where the backing table was dropped but the group record remains).
-    if (!CRM_Core_DAO::checkTableExists($tableName)) {
+    if (!$tableName || !CRM_Core_DAO::checkTableExists($tableName)) {
       return TRUE;
     }
 
@@ -1729,7 +1732,7 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
    */
   public static function getExtendsEntityColumnIdOptions(?string $fieldName = NULL, array $params = []) {
     $props = $params['values'] ?? [];
-    $ogId = CRM_Core_DAO::getFieldValue('CRM_Core_DAO_OptionGroup', 'custom_data_type', 'id', 'name');
+    $ogId = CRM_Core_BAO_OptionGroup::getIdByName('custom_data_type');
     $optionValues = CRM_Core_BAO_OptionValue::getOptionValuesArray($ogId);
 
     // There is no explicit link between the result in the custom_data_type group and the entity
@@ -1827,7 +1830,7 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
    * @throws \CRM_Core_Exception
    */
   public static function getEntityForGroup(string $groupName): string {
-    $extends = \CRM_Core_DAO::getFieldValue('CRM_Core_DAO_CustomGroup', $groupName, 'extends', 'name');
+    $extends = self::getGroup(['name' => $groupName])['extends'] ?? NULL;
     if (!$extends) {
       throw new \CRM_Core_Exception("Custom group $groupName not found");
     }
@@ -1996,7 +1999,7 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
     }
     // Index by id to allow `cg_extend_objects` in the database to override this hardcoded list
     $options = array_column($options, NULL, 'id');
-    $ogId = CRM_Core_DAO::getFieldValue('CRM_Core_DAO_OptionGroup', 'cg_extend_objects', 'id', 'name');
+    $ogId = CRM_Core_BAO_OptionGroup::getIdByName('cg_extend_objects');
     $ogValues = CRM_Core_BAO_OptionValue::getOptionValuesArray($ogId);
     foreach ($ogValues as $ogValue) {
       if ($ogValue['is_active'] && \Civi\Schema\EntityRepository::tableExists($ogValue['name'])) {
@@ -2064,7 +2067,7 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
             [
               'id' => $fileDAO->id,
               'fid' => $fieldID,
-              'fcs' => $fileHash,
+              'fcs' => CRM_Core_BAO_File::generateFileDeleteHash($fileDAO->id),
             ],
             ts('more'),
             FALSE,
@@ -2134,7 +2137,7 @@ class CRM_Core_BAO_CustomGroup extends CRM_Core_DAO_CustomGroup {
     if ($entityName === 'OptionValue' && !empty($entityValues['option_group_id'])) {
       $mode = 'pseudoconstant';
       $property = [
-        'option_group_name' => CRM_Core_DAO::getFieldValue('CRM_Core_DAO_OptionGroup', $entityValues['option_group_id']),
+        'option_group_name' => CRM_Core_BAO_OptionGroup::getNameById($entityValues['option_group_id']),
       ];
     }
     // E.g. event_id, financial_type_id, etc.

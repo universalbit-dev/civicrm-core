@@ -10,8 +10,10 @@
  */
 
 use Civi\Api4\PriceField;
+use Civi\Api4\PriceSetEntity;
 use Civi\Test\FormTrait;
 use Civi\Test\FormWrapper;
+use Civi\Test\Invasive;
 
 /**
  *  Test APIv3 civicrm_contribute_* functions
@@ -41,6 +43,71 @@ class CRM_Contribute_Form_Contribution_MainTest extends CiviUnitTestCase {
     }
     $this->cleanupCustomGroups();
     parent::tearDown();
+  }
+
+  /**
+   * Custom field values passed in the url (&custom_N=...) pre-fill the
+   * contribution page, for fields extending the contact or the contribution.
+   * Rich text values keep safe markup but lose scripts and event attributes.
+   */
+  public function testCustomFieldDefaultsFromUrl(): void {
+    $this->createTestEntity('CustomGroup', [
+      'title' => 'Individual Group',
+      'extends' => 'Individual',
+      'style' => 'Inline',
+    ], 'individual');
+    $selectField = $this->createTestEntity('CustomField', [
+      'custom_group_id' => $this->ids['CustomGroup']['individual'],
+      'label' => 'Marital Status',
+      'html_type' => 'Select',
+      'data_type' => 'String',
+      'option_values' => ['S' => 'Single', 'M' => 'Married'],
+    ], 'select');
+    $this->createTestEntity('CustomGroup', [
+      'title' => 'Contribution Group',
+      'extends' => 'Contribution',
+      'style' => 'Inline',
+    ], 'contribution');
+    $textField = $this->createTestEntity('CustomField', [
+      'custom_group_id' => $this->ids['CustomGroup']['contribution'],
+      'label' => 'Note',
+      'html_type' => 'Text',
+      'data_type' => 'String',
+    ], 'text');
+    $richTextField = $this->createTestEntity('CustomField', [
+      'custom_group_id' => $this->ids['CustomGroup']['contribution'],
+      'label' => 'Message',
+      'html_type' => 'RichTextEditor',
+      'data_type' => 'Memo',
+    ], 'rich_text');
+    $contributionPage = $this->contributionPageCreate([
+      'is_monetary' => TRUE,
+      'is_pay_later' => TRUE,
+      'pay_later_text' => 'Send a cheque',
+    ]);
+    PriceSetEntity::create(FALSE)->setValues([
+      'entity_table' => 'civicrm_contribution_page',
+      'entity_id' => $contributionPage['id'],
+      'price_set_id:name' => 'default_contribution_amount',
+    ])->execute();
+
+    $defaults = $this->getTestForm('CRM_Contribute_Form_Contribution_Main', [], [
+      'reset' => 1,
+      'id' => $contributionPage['id'],
+      'custom_' . $selectField['id'] => 'Single',
+      'custom_' . $textField['id'] => 'Hello',
+      'custom_' . $richTextField['id'] => '<p>Hello <strong>there</strong></p><script>alert(1)</script><img src="x.png" onerror="alert(2)">',
+    ])->processForm(FormWrapper::BUILT)->getDefaultValues();
+
+    $this->assertSame('S', $defaults['custom_' . $selectField['id']]);
+    $this->assertSame('Hello', $defaults['custom_' . $textField['id']]);
+
+    $richText = $defaults['custom_' . $richTextField['id']];
+    $this->assertStringContainsString('<p>Hello <strong>there</strong></p>', $richText);
+    $this->assertStringContainsString('<img src="x.png"', $richText);
+    $this->assertStringNotContainsString('<script', $richText);
+    $this->assertStringNotContainsString('alert', $richText);
+    $this->assertStringNotContainsString('onerror', $richText);
   }
 
   /**
@@ -159,6 +226,28 @@ class CRM_Contribute_Form_Contribution_MainTest extends CiviUnitTestCase {
     catch (CRM_Core_Exception $e) {
       $this->fail('Failed to prepare form' . $e->getMessage());
     }
+  }
+
+  /**
+   * A custom greeting requires the corresponding custom text.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testFormRuleRequiresCustomGreeting(): void {
+    $this->membershipTypeCreate(['minimum_fee' => 80]);
+    $wrapper = $this->getContributionForm();
+    $form = Invasive::get([$wrapper, 'form']);
+    $customizedValue = CRM_Core_PseudoConstant::getKey('CRM_Contact_BAO_Contact', 'email_greeting_id', 'Customized');
+    $fields = [
+      'amount_other' => 10,
+      'email_greeting' => $customizedValue,
+    ];
+
+    $errors = CRM_Contribute_Form_Contribution_Main::formRule($fields, [], $form);
+    $this->assertArrayHasKey('email_greeting_custom', $errors);
+
+    $errors = CRM_Contribute_Form_Contribution_Main::formRule($fields + ['email_greeting_custom' => 'Dear friend'], [], $form);
+    $this->assertArrayNotHasKey('email_greeting_custom', $errors);
   }
 
   /**

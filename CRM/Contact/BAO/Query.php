@@ -2653,7 +2653,7 @@ class CRM_Contact_BAO_Query {
 
       if ($value != 1) {
         // if there is already a join statement in value, use value itself
-        if (strpos($value, 'JOIN')) {
+        if (str_contains($value, 'JOIN')) {
           $from .= " $value ";
         }
         else {
@@ -5431,6 +5431,24 @@ civicrm_relationship.start_date > {$today}
   }
 
   /**
+   * Get a number range value for use in SQL.
+   *
+   * Number ranges are monetary amounts, which may be entered in the
+   * site's money format (e.g. '50,5' with a decimal comma).
+   *
+   * @param string|int|float $value
+   *
+   * @return float
+   * @throws \CRM_Core_Exception
+   */
+  private function getNumberRangeSqlValue($value): float {
+    if (!CRM_Utils_Rule::numeric($value)) {
+      $value = CRM_Utils_Rule::cleanMoney($value);
+    }
+    return CRM_Utils_Type::escape($value, 'Float');
+  }
+
+  /**
    * @param $values
    * @param string $tableName
    * @param string $fieldName
@@ -5479,10 +5497,12 @@ civicrm_relationship.start_date > {$today}
         }
       }
 
+      $sqlValue = $this->getNumberRangeSqlValue($value);
       if ($secondOP) {
+        $sqlSecondValue = $this->getNumberRangeSqlValue($secondValue);
         $this->_where[$grouping][] = "
-( {$tableName}.{$dbFieldName} $firstOP {$value} ) AND
-( {$tableName}.{$dbFieldName} $secondOP {$secondValue} )
+( {$tableName}.{$dbFieldName} $firstOP {$sqlValue} ) AND
+( {$tableName}.{$dbFieldName} $secondOP {$sqlSecondValue} )
 ";
         $displayValue = $options ? $options[$value] : $value;
         $secondDisplayValue = $options ? $options[$secondValue] : $secondValue;
@@ -5491,7 +5511,7 @@ civicrm_relationship.start_date > {$today}
           = "$fieldTitle - $firstPhrase \"$displayValue\" " . ts('AND') . " $secondPhrase \"$secondDisplayValue\"";
       }
       else {
-        $this->_where[$grouping][] = "{$tableName}.{$dbFieldName} $firstOP {$value}";
+        $this->_where[$grouping][] = "{$tableName}.{$dbFieldName} $firstOP {$sqlValue}";
         $displayValue = $options ? $options[$value] : $value;
         $this->_qill[$grouping][] = "$fieldTitle - $firstPhrase \"$displayValue\"";
       }
@@ -5504,7 +5524,7 @@ civicrm_relationship.start_date > {$today}
       $op = '=';
       $phrase = '=';
 
-      $this->_where[$grouping][] = "{$tableName}.{$dbFieldName} $op {$value}";
+      $this->_where[$grouping][] = "{$tableName}.{$dbFieldName} $op " . $this->getNumberRangeSqlValue($value);
 
       $this->_tables[$tableName] = $this->_whereTables[$tableName] = 1;
       $displayValue = $options ? $options[$value] : $value;
