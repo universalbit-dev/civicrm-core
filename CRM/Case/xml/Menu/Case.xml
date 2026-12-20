@@ -6,7 +6,6 @@
      <title>CiviCase Dashboard</title>
      <page_callback>CRM_Case_Page_DashBoard</page_callback>
      <page_type>1</page_type>
-     <weight>900</weight>
      <component>CiviCase</component>
   </item>
   <item>
@@ -21,7 +20,6 @@
      <title>Find Cases</title>
      <page_callback>CRM_Case_Controller_Search</page_callback>
      <page_type>1</page_type>
-     <weight>910</weight>
   </item>
   <item>
      <path>civicrm/case/activity</path>
@@ -69,7 +67,6 @@
      <title>CiviCase Settings</title>
      <page_callback>CRM_Admin_Form_Setting_Case</page_callback>
      <adminGroup>CiviCase</adminGroup>
-     <weight>380</weight>
   </item>
   <item>
      <path>civicrm/admin/options/case_type</path>
@@ -79,34 +76,30 @@
      <page_callback>CRM_Core_Page_Redirect</page_callback>
      <page_arguments>url=civicrm/a/#/caseType</page_arguments>
      <adminGroup>CiviCase</adminGroup>
-     <weight>390</weight>
   </item>
   <item>
      <path>civicrm/admin/options/redaction_rule</path>
      <title>Redaction Rules</title>
      <desc>List of rules which can be applied to user input strings so that the redacted output can be recognized as repeated instances of the same string or can be identified as a "semantic type of the data element" within case data.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
-     <access_arguments>administer CiviCase</access_arguments>
+     <access_arguments>administer CiviCRM data,administer CiviCase</access_arguments>
      <adminGroup>CiviCase</adminGroup>
-     <weight>400</weight>
   </item>
   <item>
      <path>civicrm/admin/options/case_status</path>
      <title>Case Statuses</title>
      <desc>List of statuses that can be assigned to a case.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
-     <access_arguments>administer CiviCase</access_arguments>
+     <access_arguments>administer CiviCRM data,administer CiviCase</access_arguments>
      <adminGroup>CiviCase</adminGroup>
-     <weight>400</weight>
   </item>
   <item>
      <path>civicrm/admin/options/encounter_medium</path>
      <title>Encounter Mediums</title>
      <desc>List of encounter mediums.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
-     <access_arguments>administer CiviCase</access_arguments>
+     <access_arguments>administer CiviCRM data,administer CiviCase</access_arguments>
      <adminGroup>CiviCase</adminGroup>
-     <weight>400</weight>
   </item>
   <item>
      <path>civicrm/case/report/print</path>

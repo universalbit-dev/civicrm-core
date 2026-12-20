@@ -1,0 +1,146 @@
+<?php
+use CRM_CivicrmAdminUi_ExtensionUtil as E;
+
+// Display on the shared option values search (SavedSearch_Administer_Option_Values.mgd.php), filtered by option group in the afform.
+return [
+  [
+    'name' => 'SavedSearch_Administer_Option_Values_SearchDisplay_PDF_Formats_Table',
+    'entity' => 'SearchDisplay',
+    'cleanup' => 'always',
+    'update' => 'unmodified',
+    'params' => [
+      'version' => 4,
+      'values' => [
+        'name' => 'PDF_Formats_Table',
+        'label' => E::ts('Print Page (PDF) Formats'),
+        'saved_search_id.name' => 'Administer_Option_Values',
+        'type' => 'table',
+        'settings' => [
+          'description' => NULL,
+          'sort' => [],
+          'limit' => 50,
+          'pager' => [
+            'show_count' => TRUE,
+            'expose_limit' => TRUE,
+            'hide_single' => TRUE,
+          ],
+          'placeholder' => 5,
+          'columns' => [
+            [
+              'type' => 'field',
+              'key' => 'label',
+              'label' => 'Name',
+              'sortable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'description',
+              'label' => 'Description',
+              'sortable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'is_default',
+              'label' => 'Default',
+              'sortable' => TRUE,
+              'rewrite' => '[none]',
+              'icons' => [
+                [
+                  'icon' => 'fa-check',
+                  'side' => 'left',
+                  'if' => ['is_default', '=', TRUE],
+                ],
+              ],
+            ],
+            [
+              'text' => '',
+              'style' => 'default',
+              'size' => 'btn-xs',
+              'icon' => 'fa-bars',
+              'links' => [
+                [
+                  'entity' => '',
+                  'action' => '',
+                  'path' => 'civicrm/admin/pdfFormats/edit?action=update&id=[id]&reset=1',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-pencil',
+                  'text' => 'Edit',
+                  'style' => 'default',
+                  'task' => '',
+                  'conditions' => [],
+                ],
+                [
+                  'entity' => 'OptionValue',
+                  'action' => '',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-toggle-on',
+                  'text' => 'Enable',
+                  'style' => 'default',
+                  'path' => '',
+                  'task' => 'enable',
+                  'conditions' => [],
+                ],
+                [
+                  'task' => 'disable',
+                  'entity' => 'OptionValue',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-toggle-off',
+                  'text' => 'Disable',
+                  'style' => 'default',
+                  'path' => '',
+                  'action' => '',
+                  'conditions' => [],
+                ],
+                [
+                  'entity' => 'OptionValue',
+                  'action' => 'delete',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-trash',
+                  'text' => 'Delete',
+                  'style' => 'danger',
+                  'path' => '',
+                  'task' => '',
+                  'conditions' => [],
+                ],
+              ],
+              'type' => 'menu',
+              'alignment' => 'text-right',
+            ],
+          ],
+          'actions' => TRUE,
+          'classes' => [
+            'table',
+            'table-striped',
+            'crm-sticky-header',
+          ],
+          'draggable' => 'weight',
+          'toolbar' => [
+            [
+              'path' => 'civicrm/admin/pdfFormats/edit?action=add&reset=1',
+              'icon' => 'fa-plus',
+              'text' => 'Add PDF Page Format',
+              'style' => 'primary',
+              'conditions' => [],
+              'task' => '',
+              'entity' => '',
+              'action' => '',
+              'join' => '',
+              'target' => 'crm-popup',
+            ],
+          ],
+          'cssRules' => [
+            ['disabled', 'is_active', '=', FALSE],
+          ],
+        ],
+      ],
+      'match' => [
+        'saved_search_id',
+        'name',
+      ],
+    ],
+  ],
+];

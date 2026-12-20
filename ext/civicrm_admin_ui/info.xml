@@ -2,7 +2,7 @@
 <extension key="civicrm_admin_ui" type="module">
   <file>civicrm_admin_ui</file>
   <name>AdminUI (Preview)</name>
-  <description>Start using new versions of administration screens by installing this exension. These updates will be rolled out to all users in a future version.</description>
+  <description>Start using new versions of administration and search screens by installing this extension. These updates will be rolled out to all users in a future version.</description>
   <license>AGPL-3.0</license>
   <maintainer>
     <author>CiviCRM</author>
@@ -41,6 +41,7 @@
   <mixins>
     <mixin>mgd-php@2.0.0</mixin>
     <mixin>scan-classes@1.0.0</mixin>
+    <mixin>ang-php@1.0.0</mixin>
   </mixins>
   <upgrader>CiviMix\Schema\CivicrmAdminUi\AutomaticUpgrader</upgrader>
 </extension>

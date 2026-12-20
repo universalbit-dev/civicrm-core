@@ -234,6 +234,7 @@ class CRM_Core_Smarty extends CRM_Core_SmartyCompatibility {
    * in Singleton pattern.
    *
    * @return \CRM_Core_Smarty
+   * @api
    */
   public static function &singleton() {
     if (static::$UNDEFINED_VALUE === NULL) {
@@ -349,6 +350,21 @@ class CRM_Core_Smarty extends CRM_Core_SmartyCompatibility {
         $this->assign($name, $currentValue . $value);
       }
     }
+  }
+
+  /**
+   * Translation domains for a {ts} block, given the enclosing {crmScope extensionKey=...}.
+   *
+   * @param string|array|null $extensionKey
+   *
+   * @return array|null
+   *   The extension's domain followed by core's, or NULL outside an extension scope.
+   */
+  public static function getTsDomain($extensionKey): ?array {
+    if (!$extensionKey) {
+      return NULL;
+    }
+    return is_array($extensionKey) ? $extensionKey : [$extensionKey, NULL];
   }
 
   /**

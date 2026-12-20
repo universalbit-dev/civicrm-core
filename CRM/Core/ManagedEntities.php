@@ -155,31 +155,46 @@ class CRM_Core_ManagedEntities {
     foreach ($this->filterPlanByAction($plan, 'migrate') as $item) {
       $this->migrateManagedRecord($item);
     }
-    foreach ($this->filterPlanByAction($plan, 'update') as $item) {
-      $this->updateExistingEntity($item);
-    }
-    // reverse-order so that child entities are cleaned up before their parents
-    foreach (array_reverse($this->filterPlanByAction($plan, 'delete')) as $item) {
-      $this->removeStaleEntity($item);
-    }
-    foreach ($this->filterPlanByAction($plan, 'create') as $item) {
-      $this->insertNewEntity($item);
+    $queue = array_merge(
+      $this->filterPlanByAction($plan, 'update'),
+      // Reverse-order so that child entities are deleted before their parents
+      array_reverse($this->filterPlanByAction($plan, 'delete')),
+      // Do create after delete so that rename-without-match will remove the old record before inserting a duplicate
+      $this->filterPlanByAction($plan, 'create')
+    );
+    while ($queue) {
+      $deferred = [];
+      foreach ($queue as $item) {
+        try {
+          match ($item['managed_action']) {
+            'update' => $this->updateExistingEntity($item, TRUE),
+            'delete' => $this->removeStaleEntity($item),
+            'create' => $this->insertNewEntity($item, TRUE),
+          };
+        }
+        catch (CRM_Core_Exception $e) {
+          $deferred[] = [$item, $e];
+        }
+      }
+      if (!$deferred || count($deferred) === count($queue)) {
+        foreach ($deferred as [$item, $e]) {
+          $this->onApiError($item['module'], $item['name'], $item['managed_action'] === 'create' ? 'save' : 'update', $e->getMessage(), $e);
+        }
+        break;
+      }
+      $queue = array_column($deferred, 0);
     }
     foreach ($this->filterPlanByAction($plan, 'disable') as $item) {
       $this->disableEntity($item);
     }
   }
 
-  /**
-   * Get the managed entities that fit the criteria.
-   *
-   * @param array[] $plan
-   * @param string $action
-   *
-   * @return array
-   */
   private function filterPlanByAction(array $plan, string $action): array {
     return array_filter($plan, fn($item) => $item['managed_action'] === $action);
+  }
+
+  private function isRetryableError(Throwable $e): bool {
+    return $e instanceof CRM_Core_Exception && in_array($e->getErrorCode(), ['fk_missing', 'invalid_pseudoconstant'], TRUE);
   }
 
   /**
@@ -238,8 +253,10 @@ class CRM_Core_ManagedEntities {
    *
    * @param array $item
    *   Entity specification (per hook_civicrm_managedEntities).
+   * @param bool $allowDefer
+   *   Rethrow retryable errors so reconciliation can retry after dependencies.
    */
-  protected function insertNewEntity(array $item) {
+  protected function insertNewEntity(array $item, bool $allowDefer = FALSE) {
     // If entity has previously been created, only re-insert if 'update' policy is 'always'
     // NOTE: $item[id] is the id of the `civicrm_managed` row not the entity itself
     // If that id exists, then we know the entity was inserted previously and subsequently deleted.
@@ -257,6 +274,9 @@ class CRM_Core_ManagedEntities {
         $result = civicrm_api4($item['entity_type'], 'save', $params);
       }
       catch (Throwable $e) {
+        if ($allowDefer && $this->isRetryableError($e)) {
+          throw $e;
+        }
         $this->onApiError($item['module'], $item['name'], 'save', $e->getMessage(), $e);
         return;
       }
@@ -305,10 +325,12 @@ class CRM_Core_ManagedEntities {
       // And they point to the same entity id.
       // Delete the old managed record so it doesn't trigger the new entity to be deleted.
       elseif (!empty($newItem['entity_id'])) {
-        CRM_Core_DAO::executeQuery('DELETE FROM civicrm_managed WHERE id = %1', [
-          1 => [$oldItem['id'], 'Integer'],
-        ]);
+        $this->deleteManagedRecord($oldItem['id']);
       }
+    }
+    // The old record's entity is gone and the new record exists: the old record is just left over.
+    elseif (!empty($oldItem['id'])) {
+      $this->deleteManagedRecord($oldItem['id']);
     }
   }
 
@@ -317,8 +339,10 @@ class CRM_Core_ManagedEntities {
    *
    * @param array $item
    *   Entity specification (per hook_civicrm_managedEntities).
+   * @param bool $allowDefer
+   *   Rethrow retryable errors so reconciliation can retry after dependencies.
    */
-  private function updateExistingEntity(array $item) {
+  private function updateExistingEntity(array $item, bool $allowDefer = FALSE) {
     $policy = $item['update'] ?? 'always';
     $doUpdate = ($policy === 'always');
 
@@ -375,6 +399,9 @@ class CRM_Core_ManagedEntities {
         civicrm_api4($item['entity_type'], 'update', $params);
       }
       catch (Throwable $e) {
+        if ($allowDefer && $this->isRetryableError($e)) {
+          throw $e;
+        }
         $this->onApiError($item['module'], $item['name'], 'update', $e->getMessage(), $e);
         return;
       }
@@ -413,19 +440,15 @@ class CRM_Core_ManagedEntities {
         $this->onApiError($item['module'], $item['name'], 'create', $result['error_message']);
         return;
       }
-      // Reset the `entity_modified_date` timestamp to indicate that the entity has not been modified by the user.
-      $dao = new CRM_Core_DAO_Managed();
-      $dao->id = $item['id'];
+    }
+    $dao = new CRM_Core_DAO_Managed();
+    $dao->id = $item['id'];
+    // Reset the `entity_modified_date` timestamp to indicate that the entity has not been modified by the user.
+    if ($this->isActivationSupported($entity_type)) {
       $dao->entity_modified_date = 'null';
-      $dao->checksum = 'disabled';
-      $dao->update();
     }
-    else {
-      $dao = new CRM_Core_DAO_Managed();
-      $dao->id = $item['id'];
-      $dao->checksum = 'disabled';
-      $dao->update();
-    }
+    $dao->checksum = 'disabled';
+    $dao->update();
   }
 
   /**
@@ -449,7 +472,7 @@ class CRM_Core_ManagedEntities {
         if (!$item['entity_id']) {
           $getRefCount = [];
         }
-        elseif (CRM_Core_BAO_Managed::isApi4ManagedType($item['entity_type'])) {
+        elseif (CoreUtil::entityExists($item['entity_type'])) {
           $getRefCount = CoreUtil::getRefCount($item['entity_type'], $item['entity_id']);
         }
         else {
@@ -478,7 +501,7 @@ class CRM_Core_ManagedEntities {
     // Delete the entity and the managed record
     if ($doDelete) {
       // APIv4 delete
-      if (CRM_Core_BAO_Managed::isApi4ManagedType($item['entity_type'])) {
+      if (CoreUtil::entityExists($item['entity_type'])) {
         try {
           civicrm_api4($item['entity_type'], 'delete', [
             'checkPermissions' => FALSE,
@@ -505,10 +528,14 @@ class CRM_Core_ManagedEntities {
       // Note: in many cases CRM_Core_BAO_Managed::on_hook_civicrm_post() will take care of
       // deleting it, but there may be edge cases, such as the source record no longer existing,
       // so just to be sure - we need to do this as the final step.
-      CRM_Core_DAO::executeQuery('DELETE FROM civicrm_managed WHERE id = %1', [
-        1 => [$item['id'], 'Integer'],
-      ]);
+      $this->deleteManagedRecord($item['id']);
     }
+  }
+
+  private function deleteManagedRecord(int $id): void {
+    CRM_Core_DAO::executeQuery('DELETE FROM civicrm_managed WHERE id = %1', [
+      1 => [$id, 'Integer'],
+    ]);
   }
 
   /**
@@ -576,6 +603,21 @@ class CRM_Core_ManagedEntities {
    */
   protected function isModuleDisabled(string $module): bool {
     return isset($this->moduleIndex[FALSE][$module]);
+  }
+
+  /**
+   * Is the module an extension that is installed but whose code is missing.
+   *
+   * Such a module cannot provide its declarations, so the absence of a
+   * declaration must not be treated as a removal.
+   *
+   * @param string $module
+   *
+   * @return bool
+   */
+  protected function isModuleMissing(string $module): bool {
+    $status = CRM_Extension_System::singleton()->getManager()->getStatus($module);
+    return $status === CRM_Extension_Manager::STATUS_INSTALLED_MISSING;
   }
 
   /**
@@ -647,7 +689,8 @@ class CRM_Core_ManagedEntities {
    * @return array[]
    */
   protected function createPlan(array $declarations, ?array $scope = NULL): array {
-    $managedFetch = Managed::get(FALSE);
+    // Deterministic sorting ensures records are deleted in correct order
+    $managedFetch = Managed::get(FALSE)->addOrderBy('id');
 
     if ($scope) {
       $managedFetch->setWhere($scope);
@@ -658,8 +701,17 @@ class CRM_Core_ManagedEntities {
     $plan = [];
     foreach ($managedEntities as $managedEntity) {
       $key = "{$managedEntity['module']}_{$managedEntity['name']}_{$managedEntity['entity_type']}";
-      // Set to disable or delete if module is disabled or missing - it will be overwritten below if module is active.
-      $action = $this->isModuleDisabled($managedEntity['module']) ? 'disable' : 'delete';
+      // Default action if there is no declaration - it will be overwritten below if module is active.
+      if ($this->isModuleDisabled($managedEntity['module'])) {
+        $action = 'disable';
+      }
+      elseif ($this->isModuleMissing($managedEntity['module'])) {
+        // Files are missing but the extension was never uninstalled: leave records alone.
+        $action = 'skip';
+      }
+      else {
+        $action = 'delete';
+      }
       $plan[$key] = array_merge($managedEntity, ['managed_action' => $action]);
       $plan[$key]['checksum'] ??= NULL; /* Pre-upgrade, field may not exist in DB */
     }
@@ -677,20 +729,35 @@ class CRM_Core_ManagedEntities {
     }
     // Handle managed item migrations. E.g. changed module or name.
     foreach ($declarations as $declaration) {
-      if (isset($declaration['replaces'])) {
-        // Merge oldInfo with declaration to include missing keys.
-        $oldInfo = $declaration['replaces'] + $declaration;
-        $oldKey = "{$oldInfo['module']}_{$oldInfo['name']}_{$oldInfo['entity']}";
+      if (!empty($declaration['replaces'])) {
         $newKey = "{$declaration['module']}_{$declaration['name']}_{$declaration['entity']}";
-        if (isset($plan[$oldKey])) {
+        // 'replaces' is one former location (e.g. ['module' => 'old_ext']) or a list of them, for an
+        // entity that has moved more than once: a site may be upgrading from any of them.
+        $formerLocations = isset($declaration['replaces'][0]) ? $declaration['replaces'] : [$declaration['replaces']];
+        // The former records this site has. The destination itself is skipped: an entity can move back.
+        $oldKeys = [];
+        foreach ($formerLocations as $replaces) {
+          // Merge oldInfo with declaration to include missing keys.
+          $oldInfo = $replaces + $declaration;
+          $oldKey = "{$oldInfo['module']}_{$oldInfo['name']}_{$oldInfo['entity']}";
+          if ($oldKey !== $newKey && isset($plan[$oldKey])) {
+            $oldKeys[] = $oldKey;
+          }
+        }
+        // Only one former record takes over: one that still has its entity, if any
+        usort($oldKeys, fn($a, $b) => empty($plan[$a]['entity_id']) <=> empty($plan[$b]['entity_id']));
+        foreach ($oldKeys as $i => $oldKey) {
           $plan[$oldKey]['managed_action'] = 'migrate';
-          $plan[$oldKey]['replacement'] = $plan[$newKey];
+          // Any others are leftovers, as when the new record already exists
+          $plan[$oldKey]['replacement'] = $i ? ['managed_action' => 'update'] + $plan[$newKey] : $plan[$newKey];
           // Old item exists but new one does not. Do a switcheroo & the new one will take its place.
-          if (!empty($plan[$oldKey]['entity_id']) && $plan[$newKey]['managed_action'] === 'create') {
+          if (!$i && !empty($plan[$oldKey]['entity_id']) && $plan[$newKey]['managed_action'] === 'create') {
             $plan[$newKey]['managed_action'] = 'update';
             $plan[$newKey]['id'] = $plan[$oldKey]['id'];
             $plan[$newKey]['entity_id'] = $plan[$oldKey]['entity_id'];
             $plan[$newKey]['checksum'] = NULL;
+            // Keep the record's modified state so that 'update' => 'unmodified' still protects local changes
+            $plan[$newKey]['entity_modified_date'] = $plan[$oldKey]['entity_modified_date'] ?? NULL;
           }
         }
       }

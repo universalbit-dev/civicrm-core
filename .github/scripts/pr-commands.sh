@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a PR command comment (/squash, /rebase, /port, /backport, /lint) for .github/workflows/pr-commands.yml.
+# Runs a PR command comment (/squash, /rebase, /port, /backport, /lint, /resolve-outdated) for .github/workflows/pr-commands.yml.
 # Expects the upstream repo as `origin` in the current directory; inputs come from the environment.
 set -e
 
@@ -44,16 +44,15 @@ find_release_branches() {
   STABLE_BRANCH=$(echo "$branches" | tail -n 2 | head -n 1)
 }
 
-# Stops on a /rebase or /port that is most likely a mix-up of the RC and stable branch, unless forced.
-check_target() {
-  local action=$1 target=$2 force=$3 reason=""
-  if [ "$action" = "port" ] && [ "$STATE" = "OPEN" ] && [ "$BASE_REF" = "master" ] && [ "$target" = "$RC_BRANCH" ]; then
-    printf -v reason "\`%s\` is the RC branch and is forward-merged to \`master\`, so a port would duplicate this PR there. To land this change in \`%s\` and \`master\`, run \`/backport rc\` instead." "$RC_BRANCH" "$RC_BRANCH"
+# Explains why a target requires force.
+target_warning() {
+  local action=$1 target=$2
+  if [ "$action" = "port" ] && [ "$target" = "$BASE_REF" ]; then
+    printf "This PR already targets \`%s\`. Porting it there would create a duplicate." "$target"
+  elif [ "$action" = "port" ] && [ "$STATE" = "OPEN" ] && [ "$BASE_REF" = "master" ] && [ "$target" = "$RC_BRANCH" ]; then
+    printf "\`%s\` is the RC branch and is forward-merged to \`master\`, so a port would duplicate this PR there. To land this change in \`%s\` and \`master\`, run \`/backport rc\` instead." "$RC_BRANCH" "$RC_BRANCH"
   elif [ "$action" = "rebase" ] && [ "$target" = "$STABLE_BRANCH" ] && [ "$BASE_REF" != "$STABLE_BRANCH" ]; then
-    printf -v reason "\`%s\` is the stable branch and is not forward-merged, so after this rebase the change would never reach \`%s\` or \`master\`. To land it in all three, run \`/backport stable\`." "$STABLE_BRANCH" "$RC_BRANCH"
-  fi
-  if [ -n "$reason" ] && [ -z "$force" ]; then
-    fail "$(printf "### ⚠️ Command Not Run\n\n%s\n\nIf you really mean it, run \`/%s %s force\`." "$reason" "$action" "$target")"
+    printf "\`%s\` is the stable branch and is not forward-merged, so after this rebase the change would never reach \`%s\` or \`master\`. To land it in all three, run \`/backport stable\`." "$STABLE_BRANCH" "$RC_BRANCH"
   fi
 }
 
@@ -71,7 +70,7 @@ rebase_pr() {
 }
 
 port_pr() {
-  local target=$1 title port_branch existing_pr new_pr_url body
+  local target=$1 title port_branch existing_pr new_pr_url body update_command
   replay_onto port "$target"
   title=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title --jq '.title')
   port_branch="port-$PR_NUMBER-$target"
@@ -88,7 +87,11 @@ port_pr() {
       --title "Port: \"$title\" to $target" \
       --body "Port of #$PR_NUMBER to $target." \
       --label "port")
-    printf -v body "\`%s\` port: %s\n\nIf this PR changes, you can update the port by running \`/port %s\` again." "$target" "$new_pr_url" "$target"
+    update_command="/port $target"
+    if [ -n "$(target_warning port "$target")" ]; then
+      update_command+=" force"
+    fi
+    printf -v body "\`%s\` port: %s\n\nIf this PR changes, you can update the port by running \`%s\` again." "$target" "$new_pr_url" "$update_command"
   fi
   gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$body"
 }
@@ -184,6 +187,46 @@ lint_pr() {
   git push --force-with-lease head_repo "HEAD:$HEAD_REF"
 }
 
+# Resolves the unresolved review threads that $COMMENT_AUTHOR started and whose lines have changed since.
+resolve_outdated_pr() {
+  local login threads ids id count=0
+  # Comment events name app accounts with a [bot] suffix that GraphQL authors lack
+  login=$(echo "${COMMENT_AUTHOR%\[bot\]}" | tr '[:upper:]' '[:lower:]')
+  # shellcheck disable=SC2016 # $vars in the queries are GraphQL variables
+  threads=$(gh api graphql --paginate \
+    -F owner="${REPO%%/*}" -F repo="${REPO#*/}" -F number="$PR_NUMBER" \
+    -f query='query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+      repository(owner: $owner, name: $repo) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 100, after: $endCursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes { id isResolved isOutdated comments(first: 1) { nodes { author { login } } } }
+          }
+        }
+      }
+    }')
+  ids=$(echo "$threads" | jq -r --arg login "$login" '.data.repository.pullRequest.reviewThreads.nodes[]
+      | select((.isResolved | not) and .isOutdated)
+      | select((.comments.nodes[0].author.login // "" | ascii_downcase) == $login)
+      | .id')
+  for id in $ids; do
+    # shellcheck disable=SC2016 # $threadId is a GraphQL variable
+    gh api graphql -f threadId="$id" \
+      -f query='mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { id } } }' >/dev/null
+    count=$((count + 1))
+  done
+  echo "Resolved $count outdated review thread(s) started by $COMMENT_AUTHOR."
+}
+
+CMD=$(echo "$COMMENT_BODY" | head -n 1 | xargs | tr '[:upper:]' '[:lower:]')
+
+# Needs no checkout, so it also works on closed PRs whose head branch is gone
+if [[ "$CMD" =~ ^/resolve-outdated([[:space:]]|$) ]]; then
+  : "${COMMENT_AUTHOR:?}"
+  resolve_outdated_pr
+  exit 0
+fi
+
 if [ -n "$PR_COMMANDS_PAT" ]; then
   git config user.name "civicrm-builder"
   git config user.email "civicrm-builder@users.noreply.github.com"
@@ -201,8 +244,6 @@ else
   git checkout -b pr-branch "head_repo/$HEAD_REF"
 fi
 PR_HEAD=$(git rev-parse HEAD)
-
-CMD=$(echo "$COMMENT_BODY" | head -n 1 | xargs | tr '[:upper:]' '[:lower:]')
 
 if [ "$STATE" = "MERGED" ] && [[ ! "$CMD" =~ ^/(port|backport) ]]; then
   echo "Error: Only /port and /backport are allowed on merged pull requests."
@@ -231,8 +272,11 @@ elif [[ "$CMD" =~ ^/(rebase|port|backport)([[:space:]]+([^[:space:]]+))?([[:spac
     rc) NEW_BASE="$RC_BRANCH" ;;
     stable) NEW_BASE="$STABLE_BRANCH" ;;
   esac
-  if [ "$ACTION" != "backport" ]; then
-    check_target "$ACTION" "$NEW_BASE" "$FORCE"
+  if [ "$ACTION" != "backport" ] && [ -z "$FORCE" ]; then
+    reason=$(target_warning "$ACTION" "$NEW_BASE")
+    if [ -n "$reason" ]; then
+      fail "$(printf "### ⚠️ Command Not Run\n\n%s\n\nIf you really mean it, run \`/%s %s force\`." "$reason" "$ACTION" "$NEW_BASE")"
+    fi
   fi
   echo "Running $ACTION to $NEW_BASE..."
 

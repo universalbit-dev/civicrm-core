@@ -117,6 +117,7 @@ class CRM_Core_Permission {
    *
    * @return bool
    *   true if contact has permission(s), else false
+   * @api
    */
   public static function check($permissions, $contactId = NULL) {
     // if no contact id is passed, use the logged in contact id
@@ -531,36 +532,64 @@ class CRM_Core_Permission {
   }
 
   /**
-   * @param $args
+   * @param array|mixed $args
    * @param string $op
+   * @param int|null $contactId
    *
    * @return bool
    */
-  public static function checkMenu(&$args, $op = 'and') {
+  public static function checkMenu($args, string $op = 'and', ?int $contactId = NULL): bool {
     if (!is_array($args)) {
-      return $args;
+      return (bool) $args;
     }
     foreach ($args as $str) {
-      $res = CRM_Core_Permission::check($str);
-      if ($op == 'or' && $res) {
-        return TRUE;
+      $res = CRM_Core_Permission::check($str, $contactId);
+      if ($op === 'or') {
+        if ($res) {
+          return TRUE;
+        }
       }
-      elseif ($op == 'and' && !$res) {
+      elseif (!$res) {
         return FALSE;
       }
     }
-    return ($op == 'or') ? FALSE : TRUE;
+    return $op !== 'or';
   }
 
   /**
-   * @param $item
+   * Check access to an internal route by path or relative URL, caching the route lookup for this request.
    *
-   * @return bool|mixed
+   * External URLs (with scheme or host) and empty paths return TRUE because they cannot be checked.
+   *
+   * @param string $path
+   * @param int|null $contactId
+   * @return bool
+   */
+  public static function checkMenuItemByPath(string $path, ?int $contactId = NULL): bool {
+    $url = parse_url($path);
+    if (!is_array($url) || !empty($url['host']) || !empty($url['scheme'])) {
+      return TRUE;
+    }
+    $routePath = trim($url['path'] ?? '', '/');
+    if ($routePath === '') {
+      return TRUE;
+    }
+    if (!array_key_exists($routePath, Civi::$statics[__METHOD__] ?? [])) {
+      Civi::$statics[__METHOD__][$routePath] = Civi::router()->get($routePath);
+    }
+    $item = Civi::$statics[__METHOD__][$routePath];
+    return !$item || self::checkMenuItem($item, $contactId);
+  }
+
+  /**
+   * @param array $item
+   * @param int|null $contactId
+   *
+   * @return bool
    * @throws Exception
    */
-  public static function checkMenuItem(&$item) {
+  public static function checkMenuItem(array $item, ?int $contactId = NULL): bool {
     if (!array_key_exists('access_callback', $item)) {
-      CRM_Core_Error::backtrace();
       throw new CRM_Core_Exception('Missing Access Callback key in menu item');
     }
 
@@ -582,7 +611,7 @@ class CRM_Core_Permission {
     // check whether the following Ajax requests submitted the right key
     // FIXME: this should be integrated into ACLs proper
     if (($item['page_type'] ?? NULL) == 3) {
-      if (!CRM_Core_Key::validate($_REQUEST['key'], $item['path'])) {
+      if (!CRM_Core_Key::validate($_REQUEST['key'] ?? '', $item['path'])) {
         return FALSE;
       }
     }
@@ -593,10 +622,10 @@ class CRM_Core_Permission {
       $item['access_callback'][1] == 'checkMenu'
     ) {
       $op = $item['access_arguments'][1] ?? 'and';
-      return self::checkMenu($item['access_arguments'][0], $op);
+      return self::checkMenu($item['access_arguments'][0] ?? FALSE, $op, $contactId);
     }
     else {
-      return call_user_func_array($item['access_callback'], $item['access_arguments']);
+      return (bool) call_user_func_array($item['access_callback'], $item['access_arguments'] ?? []);
     }
   }
 
@@ -757,7 +786,6 @@ class CRM_Core_Permission {
         'implies' => [
           'administer CiviCRM system',
           'administer CiviCRM data',
-          'access CiviCRM',
         ],
       ],
       'skip IDS check' => [
@@ -951,6 +979,9 @@ class CRM_Core_Permission {
       'administer payment processors' => [
         'label' => $prefix . ts('administer payment processors'),
         'description' => ts('Add, Update, or Disable Payment Processors'),
+        'implies' => [
+          'access CiviCRM',
+        ],
       ],
       'render templates' => [
         'label' => $prefix . ts('render templates'),
@@ -986,15 +1017,17 @@ class CRM_Core_Permission {
       ],
       'administer CiviCRM system' => [
         'label' => $prefix . ts('administer CiviCRM System'),
-        'description' => ts('Perform all system administration tasks in CiviCRM'),
+        'description' => ts('Configure CiviCRM infrastructure, e.g: extensions, scheduled jobs and queues, SMTP and email accounts, paths, caches, debugging.'),
         'implies' => [
+          'access CiviCRM',
           'edit system workflow message templates',
         ],
       ],
       'administer CiviCRM data' => [
         'label' => $prefix . ts('administer CiviCRM Data'),
-        'description' => ts('Permit altering all restricted data options'),
+        'description' => ts('Configure all option lists, e.g. custom fields, relationship types, option groups, location types, contact types, tags, dedupe rules, message templates.'),
         'implies' => [
+          'access CiviCRM',
           'edit message templates',
           'administer dedupe rules',
         ],
@@ -1183,7 +1216,7 @@ class CRM_Core_Permission {
         'access CiviCRM',
       ],
       'default' => [
-        'administer CiviCRM',
+        'administer CiviCRM data',
       ],
     ];
 
@@ -1268,11 +1301,35 @@ class CRM_Core_Permission {
     // (permissions are controlled by financial ACLs)
     $permissions['product']['get'] = $permissions['premium']['get'] = $permissions['premiums_product']['get'] = [['access CiviCRM', 'access CiviContribute', 'make online contributions']];
     $permissions['product']['meta'] = $permissions['premium']['meta'] = $permissions['premiums_product']['meta'] = [['access CiviCRM', 'access CiviContribute', 'make online contributions']];
+    // Premium products are configuration: changing them matches the Premiums admin screen.
+    $permissions['product'] = [
+      'get' => $permissions['product']['get'],
+      'meta' => $permissions['product']['meta'],
+      'default' => [
+        'access CiviContribute',
+        'administer CiviCRM data',
+      ],
+    ];
 
     $permissions['financial_item'] = $permissions['contribution'];
     $permissions['financial_type']['get'] = $permissions['contribution']['get'];
+    // Financial types are configuration: changing them matches the Financial Types admin screen.
+    $permissions['financial_type']['default'] = [
+      'access CiviContribute',
+      'administer CiviCRM data',
+    ];
     $permissions['entity_financial_account']['get'] = $permissions['contribution']['get'];
+    // Assigned financial accounts are configuration: changing them matches the Assigned Financial Accounts admin screen.
+    $permissions['entity_financial_account']['default'] = [
+      'access CiviContribute',
+      'administer CiviCRM data',
+    ];
     $permissions['financial_account']['get'] = $permissions['contribution']['get'];
+    // Financial accounts are configuration: changing them matches the Financial Accounts admin screen.
+    $permissions['financial_account']['default'] = [
+      'access CiviContribute',
+      'administer CiviCRM data',
+    ];
     $permissions['financial_trxn']['get'] = $permissions['contribution']['get'];
     $permissions['contribution_soft'] = $permissions['contribution'];
     $permissions['contribution_product'] = $permissions['contribution'];
@@ -1306,6 +1363,29 @@ class CRM_Core_Permission {
     ];
     $permissions['contribution_recur'] = $permissions['payment'];
     $permissions['order'] = $permissions['payment'];
+
+    // Personal campaign pages: reading is part of using CiviContribute; approving,
+    // rejecting and other changes (which can email the supporter) are data configuration.
+    $permissions['pcp'] = [
+      'get' => [
+        'access CiviCRM',
+        'access CiviContribute',
+      ],
+      'default' => [
+        'access CiviContribute',
+        'administer CiviCRM data',
+      ],
+    ];
+
+    $permissions['payment_processor'] = [
+      'get' => [
+        ['administer payment processors', 'administer CiviCRM'],
+      ],
+      'default' => [
+        'administer payment processors',
+      ],
+    ];
+    $permissions['payment_processor_type'] = $permissions['payment_processor'];
 
     // Custom field permissions
     $permissions['custom_field'] = [
@@ -1347,11 +1427,20 @@ class CRM_Core_Permission {
 
     $permissions['job'] = [
       'process_batch_merge' => ['merge duplicate contacts'],
+      // Scheduled jobs are system configuration, as on the Scheduled Jobs screen and its forms.
+      'default' => ['administer CiviCRM system'],
     ];
     $permissions['job_log'] = ['default' => 'administer CiviCRM system'];
     $permissions['rule_group']['get'] = [['merge duplicate contacts', 'administer CiviCRM']];
     // Loc block is only used for events
     $permissions['loc_block'] = $permissions['event'];
+    // Name badge layouts are event configuration (the Badge Layouts admin screen).
+    $permissions['print_label'] = [
+      'default' => [
+        'access CiviEvent',
+        'administer CiviCRM data',
+      ],
+    ];
 
     $permissions['state_province'] = [
       'get' => [
@@ -1442,6 +1531,20 @@ class CRM_Core_Permission {
     $permissions['mailing_job'] = $permissions['mailing'];
     $permissions['mailing_recipients'] = $permissions['mailing'];
 
+    $permissions['mailing_component'] = [
+      'default' => [
+        'access CiviMail',
+        'administer CiviCRM data',
+      ],
+    ];
+
+    $permissions['mail_settings'] = [
+      'default' => [
+        'access CiviMail',
+        'administer CiviCRM system',
+      ],
+    ];
+
     $permissions['mailing_a_b'] = [
       'get' => [
         'access CiviCRM',
@@ -1476,8 +1579,16 @@ class CRM_Core_Permission {
         'edit memberships',
       ],
     ];
-    $permissions['membership_status'] = $permissions['membership'];
-    $permissions['membership_type'] = $permissions['membership'];
+    // Membership types and statuses are configuration: reading them is part of using
+    // CiviMember, changing them matches their admin screens.
+    $permissions['membership_type'] = [
+      'get' => $permissions['membership']['get'],
+      'default' => [
+        'access CiviMember',
+        'administer CiviCRM data',
+      ],
+    ];
+    $permissions['membership_status'] = $permissions['membership_type'];
     $permissions['membership_payment'] = [
       'create' => [
         'access CiviCRM',
@@ -1678,8 +1789,27 @@ class CRM_Core_Permission {
         'manage event profiles',
       ],
     ];
-    $permissions['option_value'] = $permissions['uf_group'];
+    // Option groups and values are data configuration. Some option groups need more:
+    // @see CRM_Core_BAO_OptionValue::getWritePermissions()
+    $permissions['option_value'] = [
+      'get' => [
+        'access CiviCRM',
+      ],
+      'create' => [
+        ['administer CiviCRM data', 'manage event profiles'],
+      ],
+      'update' => [
+        ['administer CiviCRM data', 'manage event profiles'],
+      ],
+      'delete' => [
+        'administer CiviCRM data',
+      ],
+    ];
     $permissions['option_group'] = $permissions['option_value'];
+    // Deleting a group also deletes all its values.
+    $permissions['option_group']['delete'] = [
+      'administer CiviCRM',
+    ];
 
     // User Job permissions - we access these using acls on the get action.
     // For create it probably makes sense (at least initially) to be stricter
@@ -1699,8 +1829,7 @@ class CRM_Core_Permission {
 
     $permissions['location_type'] = [
       'get' => ['access CiviCRM'],
-      'update' => ['administer CiviCRM data'],
-      'delete' => ['administer CiviCRM data'],
+      'default' => ['administer CiviCRM data'],
     ];
 
     $permissions['message_template'] = [

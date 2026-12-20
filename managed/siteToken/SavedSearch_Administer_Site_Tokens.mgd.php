@@ -60,7 +60,7 @@ return [
             ],
           ],
           'limit' => 50,
-          'pager' => [],
+          'pager' => ['hide_single' => TRUE],
           'placeholder' => 5,
           'columns' => [
             [
@@ -136,11 +136,7 @@ return [
                   'style' => 'default',
                   'path' => '',
                   'action' => '',
-                  'condition' => [
-                    'is_active',
-                    '=',
-                    FALSE,
-                  ],
+                  'condition' => [],
                 ],
                 [
                   'task' => 'disable',
@@ -152,11 +148,7 @@ return [
                   'style' => 'default',
                   'path' => '',
                   'action' => '',
-                  'condition' => [
-                    'is_active',
-                    '=',
-                    TRUE,
-                  ],
+                  'condition' => [],
                 ],
               ],
               'type' => 'buttons',

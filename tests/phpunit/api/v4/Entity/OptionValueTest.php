@@ -44,15 +44,102 @@ class OptionValueTest extends Api4TestBase implements TransactionalInterface {
     $this->assertTrue($this->getTestRecord('OptionValue', $defaultId)['is_default']);
 
     // Now create a second option with is_default set to null.
-    // This should not interfere with the default setting in option one
-    OptionValue::create()
+    // This should result in false (not null) and not interfere with the default setting in option one
+    $twoId = OptionValue::create()
       ->addValue('option_group_id.name', 'myTestGroup')
       ->addValue('label', 'Two')
       ->addValue('value', 2)
       ->addValue('is_default', NULL)
+      ->execute()->first()['id'];
+
+    $two = $this->getTestRecord('OptionValue', $twoId);
+    $this->assertFalse($two['is_default']);
+    $this->assertFalse($two['is_optgroup']);
+    $this->assertFalse($two['is_reserved']);
+    $this->assertTrue($two['is_active']);
+    $this->assertTrue($this->getTestRecord('OptionValue', $defaultId)['is_default']);
+
+    // Creating a third option with is_default set to false should also preserve the existing default
+    OptionValue::create()
+      ->addValue('option_group_id.name', 'myTestGroup')
+      ->addValue('label', 'Three')
+      ->addValue('value', 3)
+      ->addValue('is_default', FALSE)
       ->execute();
 
     $this->assertTrue($this->getTestRecord('OptionValue', $defaultId)['is_default']);
+  }
+
+  /**
+   * Changing option values needs 'administer CiviCRM data', plus extra permissions for some groups.
+   */
+  public function testWritePermissionsByGroup(): void {
+    $genderID = OptionValue::get(FALSE)->addWhere('option_group_id:name', '=', 'gender')->execute()->first()['id'];
+    $eventTypeID = OptionValue::get(FALSE)->addWhere('option_group_id:name', '=', 'event_type')->execute()->first()['id'];
+    $userPermissions = \CRM_Core_Config::singleton()->userPermissionClass;
+    $checkAccess = fn(string $action, array $values) => OptionValue::checkAccess()
+      ->setAction($action)
+      ->setValues($values)
+      ->execute()->first()['access'];
+
+    $userPermissions->permissions = ['access CiviCRM'];
+    $this->assertFalse($checkAccess('update', ['id' => $genderID]));
+
+    $userPermissions->permissions = ['administer CiviCRM data'];
+    $this->assertTrue($checkAccess('update', ['id' => $genderID]));
+    $this->assertFalse($checkAccess('update', ['id' => $eventTypeID]));
+    $this->assertFalse($checkAccess('create', ['option_group_id:name' => 'event_type', 'label' => 'Test']));
+    $this->assertFalse($checkAccess('create', ['option_group_id:name' => 'safe_file_extension', 'label' => 'php']));
+    $this->assertFalse($checkAccess('create', ['option_group_id.name' => 'safe_file_extension', 'label' => 'php']));
+    // Moving a value out of a restricted group needs that group's permission too
+    $safeExtensionID = OptionValue::get(FALSE)->addWhere('option_group_id:name', '=', 'safe_file_extension')->execute()->first()['id'];
+    $this->assertFalse($checkAccess('update', ['id' => $safeExtensionID, 'option_group_id:name' => 'gender']));
+    // APIv3 checks the same permissions
+    try {
+      civicrm_api3('OptionValue', 'create', ['option_group_id' => 'safe_file_extension', 'label' => 'php', 'check_permissions' => 1]);
+      $this->fail('APIv3 should refuse to add a safe file extension without administer CiviCRM system');
+    }
+    catch (\CRM_Core_Exception $e) {
+      $this->assertStringContainsString('permission', $e->getMessage());
+    }
+
+    $userPermissions->permissions = ['administer CiviCRM data', 'access CiviEvent'];
+    $this->assertTrue($checkAccess('update', ['id' => $eventTypeID]));
+    $this->assertTrue($checkAccess('create', ['option_group_id:name' => 'event_type', 'label' => 'Test']));
+  }
+
+  /**
+   * Changing or deleting an option group needs the same extra permissions as its values,
+   * so renaming a group can't get round them.
+   */
+  public function testGroupWritePermissions(): void {
+    $genderGroupID = \CRM_Core_BAO_OptionGroup::getIdByName('gender');
+    $safeExtensionGroupID = \CRM_Core_BAO_OptionGroup::getIdByName('safe_file_extension');
+    $userPermissions = \CRM_Core_Config::singleton()->userPermissionClass;
+    $checkAccess = fn(string $action, array $values) => OptionGroup::checkAccess()
+      ->setAction($action)
+      ->setValues($values)
+      ->execute()->first()['access'];
+
+    $userPermissions->permissions = ['administer CiviCRM data'];
+    $this->assertTrue($checkAccess('update', ['id' => $genderGroupID]));
+    $this->assertFalse($checkAccess('update', ['id' => $safeExtensionGroupID, 'name' => 'tmp']));
+    $this->assertFalse($checkAccess('update', ['id' => $genderGroupID, 'name' => 'safe_file_extension']));
+    $this->assertFalse($checkAccess('delete', ['id' => $genderGroupID]));
+    try {
+      civicrm_api3('OptionGroup', 'create', ['id' => $safeExtensionGroupID, 'name' => 'tmp', 'check_permissions' => 1]);
+      $this->fail('APIv3 should refuse to rename safe_file_extension without administer CiviCRM system');
+    }
+    catch (\CRM_Core_Exception $e) {
+      $this->assertStringContainsString('permission', $e->getMessage());
+    }
+    $this->assertSame('safe_file_extension', \CRM_Core_DAO::getFieldValue('CRM_Core_DAO_OptionGroup', $safeExtensionGroupID, 'name', 'id', TRUE));
+
+    $userPermissions->permissions = ['administer CiviCRM data', 'administer CiviCRM system'];
+    $this->assertTrue($checkAccess('update', ['id' => $safeExtensionGroupID, 'name' => 'tmp']));
+
+    $userPermissions->permissions = ['administer CiviCRM'];
+    $this->assertTrue($checkAccess('delete', ['id' => $genderGroupID]));
   }
 
   public function testUpdateWeights(): void {

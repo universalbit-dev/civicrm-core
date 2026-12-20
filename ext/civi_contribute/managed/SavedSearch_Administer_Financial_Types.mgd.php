@@ -1,0 +1,210 @@
+<?php
+use CRM_Contribute_ExtensionUtil as E;
+
+return [
+  [
+    'name' => 'SavedSearch_Administer_Financial_Types',
+    'entity' => 'SavedSearch',
+    'cleanup' => 'unused',
+    'replaces' => ['module' => 'civicrm_admin_ui'],
+    'update' => 'unmodified',
+    'params' => [
+      'version' => 4,
+      'values' => [
+        'name' => 'Administer_Financial_Types',
+        'label' => E::ts('Financial Types'),
+        'api_entity' => 'FinancialType',
+        'api_params' => [
+          'version' => 4,
+          'select' => [
+            'id',
+            'name',
+            'description',
+            'GROUP_CONCAT(DISTINCT FinancialType_EntityFinancialAccount_FinancialAccount_01.name) AS GROUP_CONCAT_FinancialType_EntityFinancialAccount_FinancialAccount_01_name',
+            'is_deductible',
+            'is_reserved',
+            'is_active',
+          ],
+          'orderBy' => [],
+          'where' => [],
+          'groupBy' => ['id'],
+          'join' => [
+            [
+              'FinancialAccount AS FinancialType_EntityFinancialAccount_FinancialAccount_01',
+              'LEFT',
+              'EntityFinancialAccount',
+              [
+                'id',
+                '=',
+                'FinancialType_EntityFinancialAccount_FinancialAccount_01.entity_id',
+              ],
+              [
+                'FinancialType_EntityFinancialAccount_FinancialAccount_01.entity_table',
+                '=',
+                '\'civicrm_financial_type\'',
+              ],
+            ],
+          ],
+          'having' => [],
+        ],
+      ],
+      'match' => ['name'],
+    ],
+  ],
+  [
+    'name' => 'SavedSearch_Financial_Types_SearchDisplay_Financial_Types_Table_1',
+    'entity' => 'SearchDisplay',
+    'cleanup' => 'unused',
+    'replaces' => ['module' => 'civicrm_admin_ui'],
+    'update' => 'unmodified',
+    'params' => [
+      'version' => 4,
+      'values' => [
+        'name' => 'Financial_Types_Table_1',
+        'label' => E::ts('Administer Financial Types'),
+        'saved_search_id.name' => 'Administer_Financial_Types',
+        'type' => 'table',
+        'settings' => [
+          'actions' => ['download'],
+          'limit' => 50,
+          'classes' => [
+            'table',
+            'table-striped',
+            'crm-sticky-header',
+          ],
+          'pager' => [
+            'show_count' => TRUE,
+            'expose_limit' => TRUE,
+            'hide_single' => TRUE,
+          ],
+          'placeholder' => 5,
+          'sort' => [
+            ['name', 'ASC'],
+          ],
+          'columns' => [
+            [
+              'type' => 'field',
+              'key' => 'name',
+              'label' => 'Name',
+              'sortable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'description',
+              'label' => 'Description',
+              'sortable' => TRUE,
+              'editable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'GROUP_CONCAT_FinancialType_EntityFinancialAccount_FinancialAccount_01_name',
+              'label' => 'Financial Accounts',
+              'sortable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'is_deductible',
+              'label' => 'Tax-Deductible',
+              'sortable' => TRUE,
+              'editable' => TRUE,
+            ],
+            [
+              'type' => 'field',
+              'key' => 'is_reserved',
+              'label' => 'Reserved',
+              'sortable' => TRUE,
+              'editable' => TRUE,
+            ],
+            [
+              'size' => 'btn-xs',
+              'links' => [
+                [
+                  'path' => 'civicrm/admin/financial/financialType/accounts/list#/?entity_id=[id]',
+                  'icon' => 'fa-external-link',
+                  'text' => 'Accounts',
+                  'style' => 'default',
+                  'conditions' => [],
+                  'entity' => '',
+                  'action' => '',
+                  'join' => '',
+                  'target' => '',
+                ],
+              ],
+              'type' => 'buttons',
+              'alignment' => 'text-right',
+            ],
+            [
+              'size' => 'btn-xs',
+              'links' => [
+                [
+                  'icon' => 'fa-pencil',
+                  'text' => 'Edit',
+                  'style' => 'default',
+                  'conditions' => [],
+                  'entity' => 'FinancialType',
+                  'action' => 'update',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                ],
+                [
+                  'task' => 'enable',
+                  'entity' => 'FinancialType',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-toggle-on',
+                  'text' => 'Enable',
+                  'style' => 'default',
+                  'conditions' => [
+                    ['is_reserved', '=', FALSE],
+                  ],
+                ],
+                [
+                  'task' => 'disable',
+                  'entity' => 'FinancialType',
+                  'target' => 'crm-popup',
+                  'icon' => 'fa-toggle-off',
+                  'text' => 'Disable',
+                  'style' => 'default',
+                  'conditions' => [
+                    ['is_reserved', '=', FALSE],
+                  ],
+                ],
+                [
+                  'icon' => 'fa-trash',
+                  'text' => 'Delete',
+                  'style' => 'danger',
+                  'conditions' => [
+                    ['is_reserved', '=', FALSE],
+                  ],
+                  'entity' => 'FinancialType',
+                  'action' => 'delete',
+                  'join' => '',
+                  'target' => 'crm-popup',
+                ],
+              ],
+              'type' => 'menu',
+              'icon' => 'fa-bars',
+              'alignment' => 'text-right',
+            ],
+          ],
+          'toolbar' => [
+            [
+              'entity' => 'FinancialType',
+              'action' => 'add',
+              'target' => 'crm-popup',
+              'style' => 'primary',
+              'text' => 'Add Financial Type',
+              'icon' => 'fa-plus',
+            ],
+          ],
+          'cssRules' => [
+            ['disabled', 'is_active', '=', FALSE],
+          ],
+        ],
+      ],
+      'match' => [
+        'saved_search_id',
+        'name',
+      ],
+    ],
+  ],
+];

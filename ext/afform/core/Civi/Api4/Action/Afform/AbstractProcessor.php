@@ -130,6 +130,23 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
     return $this->_entityValues;
   }
 
+  /**
+   * Get the ids of the existing records the form loaded for an entity, e.g. from autofill.
+   *
+   * @param string $entityName
+   *   E.g. 'Individual1'.
+   * @return array
+   *   Keyed by record index; records without an existing id are omitted.
+   */
+  public function getEntityIds(string $entityName): array {
+    $apiEntity = $this->_formDataModel->getEntity($entityName)['type'] ?? NULL;
+    if (!$apiEntity) {
+      return [];
+    }
+    $idField = CoreUtil::getIdFieldName($apiEntity);
+    return array_filter(array_map(fn($record) => $record[$idField] ?? NULL, $this->_entityIds[$entityName] ?? []));
+  }
+
   protected array $_response = [];
 
   /**
@@ -398,11 +415,8 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
     $joinIdField = CoreUtil::getIdFieldName($joinEntity);
     $join = $afEntity['joins'][$joinEntity];
     $multipleLocationBlocks = is_array($join['data']['location_type_id'] ?? NULL);
-    $limit = 1;
-    // Repeating blocks - set limit according to `max`, if set, otherwise 0 for unlimited
-    if (!empty($join['af-repeat'])) {
-      $limit = $join['max'] ?? 0;
-    }
+    // As many records as a submission saves: `max` (0 for unlimited) when repeating, else one per af-join element
+    $limit = isset($join['af-repeat']) ? ($join['max'] ?? 0) : $join['#count'];
     // Remove limit when handling multiple location blocks
     if ($multipleLocationBlocks) {
       $limit = 0;
@@ -863,15 +877,14 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
           // Only accept values from join fields on the form
           $allowedFields = $this->getAllowedJoinFields($entity['joins'][$joinEntity]);
           $fileFields = $this->getFileFields($joinEntity, $allowedFields);
-          // Enforce the limit set by join[max]
-          $joinValues = array_slice($joinValues, 0, $entity['joins'][$joinEntity]['max'] ?? NULL);
+          // $vals could be NULL when a join is in a repeating group.
+          // Then $joinValues[0] = null and $joinValues[1] = array
+          $joinValues = array_filter($joinValues, fn($vals) => $vals !== NULL);
+          // Enforce the limit set by join[max], or one record per af-join element without af-repeat
+          $join = $entity['joins'][$joinEntity];
+          $maxRecords = isset($join['af-repeat']) ? ($join['max'] ?? NULL) : $join['#count'];
+          $joinValues = array_slice($joinValues, 0, $maxRecords, TRUE);
           foreach ($joinValues as $index => $vals) {
-            // $vals could be NULL when a join is in a repeating group.
-            // Then $joinValues[0] = null and $joinValues[1] = array
-            if ($vals === NULL) {
-              unset($joinValues[$index]);
-              continue;
-            }
             // As with the main entity, use default values from DisplayOnly fields + values from submittable fields
             $joinValues[$index] = $this->getForcedDefaultValues($entity['joins'][$joinEntity]['fields'] ?? []);
             $joinValues[$index] += array_intersect_key($vals, $allowedFields);
@@ -1261,7 +1274,7 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
   public function replaceTokens(string $text, string $format = 'html'): string {
     // Token values are user input: encode them for the context, in a single pass.
     $text = preg_replace_callback('/\[[a-zA-Z0-9_]+\.[0-9]+\.[^]]+]/', function ($match) use ($format) {
-      $value = $this->getTokenStringValue($match[0]);
+      $value = $this->getTokenDisplayValue($match[0]);
       return $format === 'url' ? rawurlencode($value) : htmlspecialchars($value);
     }, $text);
 
@@ -1271,8 +1284,11 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
     return $text;
   }
 
-  private function getTokenStringValue(string $token): string {
+  private function getTokenDisplayValue(string $token): string {
     $raw = $this->getTokenRawValue($token);
+    if (is_null($raw)) {
+      return '';
+    }
     if (is_array($raw)) {
       return implode(', ', array_map(fn ($i) => (string) $i, $raw));
     }
@@ -1285,29 +1301,29 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
     // remember: custom field field names can contain .
     if (\substr_count($token, '.') < 2) {
       // invalid token
-      return '';
+      return NULL;
     }
     [$entityName, $index, $field] = explode('.', $token, 3);
     if ($field === 'id') {
-      return $this->_entityIds[$entityName][$index]['id'];
+      return $this->castUnanswered($this->_entityIds[$entityName][$index]['id']);
     }
     if (isset($this->_submissionTokenValues[$entityName][$index][$field])) {
-      return $this->_submissionTokenValues[$entityName][$index][$field];
+      return $this->castUnanswered($this->_submissionTokenValues[$entityName][$index][$field]);
     }
     if (isset($this->_entityValues[$entityName][$index]['fields'][$field])) {
-      return $this->_entityValues[$entityName][$index]['fields'][$field];
+      return $this->castUnanswered($this->_entityValues[$entityName][$index]['fields'][$field]);
     }
     if (\substr_count($field, '.') >= 2) {
       // we may have a join token
       [$joinEntity, $joinIndex, $joinField] = explode('.', $field, 3);
       if ($joinField === 'id') {
-        return $this->_entityIds[$entityName][$index]['joins'][$joinEntity][$joinIndex]['id'];
+        return $this->castUnanswered($this->_entityIds[$entityName][$index]['joins'][$joinEntity][$joinIndex]['id']);
       }
       if (isset($this->_entityValues[$entityName][$index]['joins'][$joinEntity][$joinIndex][$joinField])) {
-        return $this->_entityValues[$entityName][$index]['joins'][$joinEntity][$joinIndex][$joinField];
+        return $this->castUnanswered($this->_entityValues[$entityName][$index]['joins'][$joinEntity][$joinIndex][$joinField]);
       }
     }
-    return '';
+    return NULL;
   }
 
   /**
@@ -1332,14 +1348,38 @@ abstract class AbstractProcessor extends \Civi\Api4\Generic\AbstractAction {
   }
 
   private function checkAfformConditionalClause(string $value1, string $operator, mixed $value2) {
-    // NOTE: currently we only support the first value
-    // being a single token
-    $submittedValue = $this->getTokenRawValue($value1);
     // `==` is deprecated in favor of `=`
     if ($operator === '==') {
       $operator = '=';
     }
-    return BasicGetAction::compareValues($submittedValue, $operator, $value2);
+    // NOTE: currently we only support the first value
+    // being a single token
+    $submitted = $this->getTokenRawValue($value1);
+    $expected = $this->castUnanswered($value2);
+
+    // BasicGetAction is too generous with NULL and FALSE in that it allows NULL == FALSE and NULL == 0
+    // but in Afform context [unanswered] != [answered No] and [unanswered] != [answered 0]
+    if (array_any([$submitted, $expected], fn ($v) => $v === FALSE || $v === NULL)) {
+      switch ($operator) {
+        case '=':
+          return $submitted === $expected;
+
+        case '!=':
+        case '<>':
+          return $submitted !== $expected;
+      }
+    }
+
+    return BasicGetAction::compareValues($submitted, $operator, $expected);
+  }
+
+  /**
+   * For Afform values, '' and NULL both represent [unanswered]
+   *
+   * Use NULL as the canonical value
+   */
+  private function castUnanswered(mixed $value) {
+    return ($value === '') ? NULL : $value;
   }
 
 }

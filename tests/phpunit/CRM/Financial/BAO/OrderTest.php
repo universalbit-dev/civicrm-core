@@ -16,6 +16,7 @@ use Civi\Api4\Order;
 use Civi\Api4\OrderCompletionMetadata;
 use Civi\Api4\Participant;
 use Civi\Api4\Payment;
+use Civi\Api4\PriceFieldValue;
 use Civi\Api4\PriceSet;
 use Civi\Test\EventTestTrait;
 
@@ -254,8 +255,6 @@ class CRM_Financial_BAO_OrderTest extends CiviUnitTestCase {
       ->addWhere('id', '=', $lineItem['entity_id'])
       ->execute()->single();
     $this->assertSame('2006-12-21', $membership['end_date']);
-    // A membership payment should have been created for legacy compatibility.
-    $this->callAPISuccessGetSingle('MembershipPayment', ['version' => 3, 'membership_id' => $lineItem['entity_id'], 'contribution_id' => $contribution['id']]);
   }
 
   /**
@@ -562,6 +561,103 @@ class CRM_Financial_BAO_OrderTest extends CiviUnitTestCase {
   }
 
   /**
+   * The 'currency' and 'is_test' params should be copied across between
+   * Contribution & ContributionRecur when only one side provides them.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testCreateRecurringOrderSharesCurrencyAndIsTestValues(): void {
+    $this->setUpMembershipPriceSet();
+    $contactID = $this->individualCreate();
+
+    // Provided on the Contribution only -> should be copied to the ContributionRecur.
+    $contribution = Order::create()
+      ->setContributionValues([
+        'contact_id' => $contactID,
+        'financial_type_id:name' => 'Member Dues',
+        'currency' => 'NZD',
+        'is_test' => 1,
+      ])
+      ->setContributionRecurValues(['frequency_unit' => 'year'])
+      ->addLineItem([
+        'price_field_value_id' => $this->ids['PriceFieldValue']['membership_first'],
+        'entity_id.join_date' => '2006-01-21',
+        'entity_id.start_date' => '2006-01-21',
+        'entity_id.end_date' => '2006-12-21',
+        'entity_id.source' => 'Payment',
+      ])
+      ->execute()->first();
+    $contributionRecur = \Civi\Api4\ContributionRecur::get(FALSE)
+      ->addWhere('id', '=', $contribution['contribution_recur_id'])
+      ->execute()->single();
+    $this->assertEquals('NZD', $contributionRecur['currency']);
+    $this->assertEquals(1, $contributionRecur['is_test']);
+
+    // Provided on the ContributionRecur only -> should be copied to the Contribution.
+    $contribution = Order::create()
+      ->setContributionValues([
+        'contact_id' => $contactID,
+        'financial_type_id:name' => 'Member Dues',
+      ])
+      ->setContributionRecurValues([
+        'frequency_unit' => 'year',
+        'currency' => 'EUR',
+        'is_test' => 1,
+      ])
+      ->addLineItem([
+        'price_field_value_id' => $this->ids['PriceFieldValue']['membership_first'],
+        'entity_id.join_date' => '2007-01-21',
+        'entity_id.start_date' => '2007-01-21',
+        'entity_id.end_date' => '2007-12-21',
+        'entity_id.source' => 'Payment',
+      ])
+      ->execute()->first();
+    $this->assertEquals('EUR', $contribution['currency']);
+    $this->assertEquals(1, $contribution['is_test']);
+  }
+
+  /**
+   * A Contribution and its ContributionRecur have to agree on the shared values,
+   * so conflicting values are rejected rather than one side silently winning.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testCreateRecurringOrderRejectsConflictingSharedValues(): void {
+    $this->setUpMembershipPriceSet();
+    $contactID = $this->individualCreate();
+    $conflicts = [
+      'currency' => ['NZD', 'EUR'],
+      'is_test' => [0, 1],
+    ];
+    foreach ($conflicts as $field => [$contributionValue, $recurValue]) {
+      try {
+        Order::create()
+          ->setContributionValues([
+            'contact_id' => $contactID,
+            'financial_type_id:name' => 'Member Dues',
+            $field => $contributionValue,
+          ])
+          ->setContributionRecurValues([
+            'frequency_unit' => 'year',
+            $field => $recurValue,
+          ])
+          ->addLineItem([
+            'price_field_value_id' => $this->ids['PriceFieldValue']['membership_first'],
+            'entity_id.join_date' => '2006-01-21',
+            'entity_id.start_date' => '2006-01-21',
+            'entity_id.end_date' => '2006-12-21',
+            'entity_id.source' => 'Payment',
+          ])
+          ->execute();
+        $this->fail("Expected an exception for conflicting '$field' values.");
+      }
+      catch (CRM_Core_Exception $e) {
+        $this->assertStringContainsString("'$field' must match between the Contribution and the ContributionRecur", $e->getMessage());
+      }
+    }
+  }
+
+  /**
    * Test creating an order containing items from 2 price sets plus an ad hoc amount.
    *
    * @throws \CRM_Core_Exception
@@ -613,6 +709,32 @@ class CRM_Financial_BAO_OrderTest extends CiviUnitTestCase {
     $this->assertEquals($this->getDefaultPriceSetID(), $firstItem['price_field_id.price_set_id']);
     $this->assertEquals($this->ids['PriceSet']['generic'], $secondItem['price_field_id.price_set_id']);
     $this->assertEquals($this->ids['PriceSet']['membership'], $thirdItem['price_field_id.price_set_id']);
+  }
+
+  /**
+   * Test the line item title of an existing contribution includes the price field value description.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testLineItemTitleIncludesPriceFieldValueDescription(): void {
+    $this->setUpGenericPriceSet();
+    PriceFieldValue::update(FALSE)
+      ->addWhere('id', '=', $this->ids['PriceFieldValue']['hundred'])
+      ->addValue('description', 'Covers the first hundred')
+      ->execute();
+    $contribution = Order::create()
+      ->setContributionValues([
+        'contact_id' => $this->individualCreate(),
+        'financial_type_id:name' => 'Donation',
+      ])
+      ->addLineItem(['price_field_value_id' => $this->ids['PriceFieldValue']['hundred']])
+      ->execute()->single();
+
+    $order = new CRM_Financial_BAO_Order();
+    $order->setExistingContributionID($contribution['id']);
+    $lineItems = $order->getLineItems();
+    $this->assertCount(1, $lineItems);
+    $this->assertSame('generic_price_set - Hundred Covers the first hundred', reset($lineItems)['title']);
   }
 
   public function setUpGenericPriceSet(): void {

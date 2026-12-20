@@ -33,6 +33,8 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
     \Civi::settings()->revert('includeNickNameInName');
     \Civi::settings()->revert('includeWildCardInName');
     \Civi::settings()->revert('search_mysql_fts');
+    \Civi::settings()->revert('includeEmailInName');
+    \Civi::settings()->revert('search_autocomplete_count');
     parent::tearDown();
   }
 
@@ -105,7 +107,7 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
 
     $this->assertCount(1, $result);
     $this->assertSame('c@c.c', $result[0]['label']);
-    $this->assertSame('bill@c.c', $result[0]['description'][0]);
+    $this->assertSame('c@c.c', $result[0]['description'][0]);
     $this->assertSame('C Town', $result[0]['description'][1]);
 
     // Search by email to match non-primary email address
@@ -120,6 +122,119 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
     // Duplicate email removed
     $this->assertCount(1, $result[0]['description']);
     $this->assertSame('C Town', $result[0]['description'][0]);
+  }
+
+  public static function ftsAndWildcardSettings(): array {
+    return [
+      'fts, wildcard' => [TRUE, TRUE],
+      'fts, no wildcard' => [TRUE, FALSE],
+      'no fts, wildcard' => [FALSE, TRUE],
+      'no fts, no wildcard' => [FALSE, FALSE],
+    ];
+  }
+
+  /**
+   * A contact with several email addresses should only be returned once by QuickSearch.
+   *
+   * @dataProvider ftsAndWildcardSettings
+   */
+  public function testQuicksearchNameEmailWithMultipleEmails(bool $useFts, bool $includeWildCardInName): void {
+    Setting::set(FALSE)
+      ->addValue('quicksearch_options', ['sort_name', 'id', 'last_name', 'Email.email'])
+      ->addValue('contact_autocomplete_options', [1, 2])
+      ->addValue('includeEmailInName', TRUE)
+      ->addValue('includeNickNameInName', FALSE)
+      ->addValue('search_mysql_fts', $useFts)
+      ->addValue('includeWildCardInName', $includeWildCardInName)
+      ->addValue('search_autocomplete_count', 3)
+      ->execute();
+
+    $contacts = $this->saveTestRecords('Contact', [
+      'records' => [
+        ['first_name' => 'A', 'last_name' => 'Multi', 'email_primary.email' => 'a1@example.org'],
+        ['first_name' => 'B', 'last_name' => 'Multi', 'email_primary.email' => 'b1@example.org'],
+        ['first_name' => 'C', 'last_name' => 'Multi', 'email_primary.email' => 'c1@example.org'],
+        ['first_name' => 'D', 'last_name' => 'Multi', 'email_primary.email' => 'd1@example.org'],
+        ['first_name' => 'Elsa', 'last_name' => 'Other', 'email_primary.email' => 'elsa+vip@example.org'],
+      ],
+    ]);
+    $emails = [];
+    foreach (['a', 'b', 'c', 'd'] as $index => $letter) {
+      foreach ([1, 2, 3] as $number) {
+        $emails[] = ['contact_id' => $contacts[$index]['id'], 'email' => "alt.{$letter}{$number}@example.org"];
+      }
+    }
+    $emails[] = ['contact_id' => $contacts[4]['id'], 'email' => 'shared.elsa@example.org'];
+    $emails[] = ['contact_id' => $contacts[4]['id'], 'email' => 'shared.other@example.org'];
+    $emails[] = ['contact_id' => $contacts[4]['id'], 'email' => 'other@example.org'];
+    $this->saveTestRecords('Email', ['records' => $emails]);
+
+    // Name match: each contact appears once, showing its primary email, and the limit is filled.
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput('Multi')
+      ->execute();
+    $this->assertSame([$contacts[0]['id'], $contacts[1]['id'], $contacts[2]['id']], $result->column('id'));
+    $this->assertSame(['a1@example.org', 'b1@example.org', 'c1@example.org'], array_column($result->column('description'), 0));
+
+    // Explicit filter (e.g. Contact ID) with contact_autocomplete_options=[1, 2] also returns one row per contact.
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->addFilter('id', $contacts[0]['id'])
+      ->execute();
+    $this->assertSame([$contacts[0]['id']], $result->column('id'));
+    $this->assertSame(['a1@example.org'], array_column($result->column('description'), 0));
+
+    // Non-primary email matches: each contact appears once, showing its primary email, and the limit is filled.
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput('alt.')
+      ->execute();
+    $this->assertSame([$contacts[0]['id'], $contacts[1]['id'], $contacts[2]['id']], $result->column('id'));
+    $this->assertSame(['a1@example.org', 'b1@example.org', 'c1@example.org'], array_column($result->column('description'), 0));
+
+    // Several non-primary emails match: the contact appears once, showing its primary email.
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput('shared.')
+      ->execute();
+    $this->assertSame([$contacts[4]['id']], $result->column('id'));
+    $this->assertSame('elsa+vip@example.org', $result[0]['description'][0]);
+
+    // Email punctuation stripped from FTS name input still searches email when leading wildcard is enabled.
+    if ($includeWildCardInName) {
+      $result = Contact::autocomplete(FALSE)
+        ->setFormName('crmMenubar')
+        ->setFieldName('crm-qsearch-input')
+        ->setInput('+')
+        ->execute();
+      $this->assertSame([$contacts[4]['id']], $result->column('id'));
+    }
+
+    // Matching both by name and by a non-primary email: the contact appears once, showing its primary email.
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput('Other')
+      ->execute();
+    $this->assertSame([$contacts[4]['id']], $result->column('id'));
+    $this->assertSame('elsa+vip@example.org', $result[0]['description'][0]);
+
+    // Primary and lower-id non-primary emails match: the contact appears once, showing its primary email.
+    $organization = $this->createTestRecord('Contact', ['contact_type' => 'Organization', 'organization_name' => 'Zeta Org']);
+    $this->createTestRecord('Email', ['contact_id' => $organization['id'], 'email' => 'pref.alt@example.org']);
+    $this->createTestRecord('Email', ['contact_id' => $organization['id'], 'email' => 'pref@example.org', 'is_primary' => TRUE]);
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput('pref')
+      ->execute();
+    $this->assertSame([$organization['id']], $result->column('id'));
+    $this->assertSame('pref@example.org', $result[0]['description'][0]);
   }
 
   public function testQuicksearchAutocompleteWithMultiRecordCustomField(): void {
@@ -412,6 +527,76 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
     $this->assertSame(1, array_find_key((array) $contacts, fn ($contact) => $contact['id'] === $result['id']));
   }
 
+  /**
+   * Search input with punctuation, and the contacts it should find.
+   */
+  public static function getFullTextSearchPunctuationExamples(): array {
+    return [
+      'hyphenated first name' => ['Jean-Pierre', ['jeanpierre']],
+      'hyphenated last name' => ['García-López', ['ana']],
+      'hyphenated name, prefix of second part' => ['garcía-lóp', ['ana']],
+      'first name and hyphenated last name' => ['Ana García-López', ['ana']],
+      'hyphen between spaces' => ['López - Ana', ['ana']],
+      'leading hyphen' => ['-López', ['ana', 'carmen']],
+      'two hyphens' => ['Müller-Lüdenscheidt-Stiftung', ['stiftung']],
+      'hyphen, Polish letters' => ['Skłodowska-Curie', ['maria']],
+      'hyphen, Cyrillic' => ['Римский-Корсаков', ['nikolai']],
+      'short word with period' => ['Dr. King', ['king']],
+      'abbreviation with space' => ['St. John', ['ambulance']],
+      'abbreviation without space' => ['St.John', ['ambulance']],
+      'initials' => ['J.R.R. Tolkien', ['tolkien']],
+      'apostrophe' => ["O'Brien", ['sean', 'siobhan']],
+      'apostrophe, Italian' => ["D'Angelo", ['marco']],
+      'typographic apostrophe' => ['O’Brien', ['sean', 'siobhan']],
+      'accent as a separate character' => ["Bjo\u{0308}rkman", ['lars']],
+      'slash' => ['Smith/Jones', ['anne']],
+      'comma' => ['King, Martin', ['king']],
+      'parentheses' => ['King (Martin)', ['king']],
+      'ampersand' => ['Procter & Gamble', ['procter']],
+      'at sign' => ['info@garcia', []],
+    ];
+  }
+
+  /**
+   * @dataProvider getFullTextSearchPunctuationExamples
+   */
+  public function testQuicksearchFullTextSearchPunctuation(string $input, array $expectedKeys): void {
+    Setting::set(FALSE)
+      ->addValue('search_mysql_fts', TRUE)
+      ->addValue('includeEmailInName', TRUE)
+      ->execute();
+
+    $records = [
+      'jeanpierre' => ['first_name' => 'Jean-Pierre', 'last_name' => 'Dubois'],
+      'ana' => ['first_name' => 'Ana', 'last_name' => 'García-López'],
+      'carmen' => ['first_name' => 'Carmen', 'last_name' => 'López'],
+      'stiftung' => ['contact_type' => 'Organization', 'organization_name' => 'Müller-Lüdenscheidt-Stiftung'],
+      'maria' => ['first_name' => 'Maria', 'last_name' => 'Skłodowska-Curie'],
+      'nikolai' => ['first_name' => 'Николай', 'last_name' => 'Римский-Корсаков'],
+      'king' => ['first_name' => 'Martin Luther', 'last_name' => 'King'],
+      'ambulance' => ['contact_type' => 'Organization', 'organization_name' => 'St. John Ambulance'],
+      'tolkien' => ['first_name' => 'J.R.R.', 'last_name' => 'Tolkien'],
+      'sean' => ['first_name' => 'Sean', 'last_name' => "O'Brien"],
+      'siobhan' => ['first_name' => 'Siobhan', 'last_name' => 'O’Brien'],
+      'marco' => ['first_name' => 'Marco', 'last_name' => "D'Angelo"],
+      // as typed on some systems: "o" followed by a combining diaeresis
+      'lars' => ['first_name' => 'Lars', 'last_name' => "Bjo\u{0308}rkman"],
+      'anne' => ['first_name' => 'Anne', 'last_name' => 'Smith/Jones'],
+      'procter' => ['contact_type' => 'Organization', 'organization_name' => 'Procter & Gamble'],
+    ];
+    $contacts = $this->saveTestRecords('Contact', ['records' => array_values($records)]);
+    $contactIds = array_combine(array_keys($records), $contacts->column('id'));
+
+    $results = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setInput($input)
+      ->execute();
+
+    $expectedIds = array_map(fn($key) => $contactIds[$key], $expectedKeys);
+    $this->assertEqualsCanonicalizing($expectedIds, $results->column('id'));
+  }
+
   public function testAddressFieldQuickSearch(): void {
     // Enable Address fields in quick search
     Setting::set(FALSE)
@@ -505,6 +690,65 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
     $this->assertEquals($resultNumeric, $resultWithNonNumeric);
     $this->assertCount(1, $resultNumeric);
     $this->assertEquals($cid, $resultNumeric[0]['id']);
+  }
+
+  /**
+   * Quicksearch filters or name input, and how many contacts they should find.
+   */
+  public static function getQuicksearchEmptyInputExamples(): array {
+    $examples = [
+      'phone without digits' => [['Phone.phone_numeric' => 'abc'], '', 0],
+      'phone with only punctuation' => [['Phone.phone_numeric' => '+ ()'], '', 0],
+      // the menubar trims the input, so typing only spaces sends an empty string
+      'empty, phone' => [['Phone.phone_numeric' => ''], '', 0],
+      'empty, city' => [['Address.city' => ''], '', 0],
+      'empty, email' => [['Email.email' => ''], '', 0],
+      'empty, name' => [[], '', 0],
+      'only spaces, name' => [[], ' ', 0],
+      'only a wildcard, city' => [['Address.city' => '%'], '', 0],
+      'only a wildcard, name' => [[], '%', 0],
+      'only an underscore, city' => [['Address.city' => '_'], '', 0],
+      'only an underscore, name' => [[], '_', 0],
+      'phone with digits and letters' => [['Phone.phone_numeric' => 'tel 555'], '', 1],
+      'city' => [['Address.city' => 'Gra'], '', 1],
+      'name' => [[], 'Anna', 1],
+    ];
+    // The Name/Email search takes another path with full-text search on
+    foreach ($examples as $label => [$filters, $input, $expectedCount]) {
+      if (!$filters) {
+        $examples["$label, full-text"] = [$filters, $input, $expectedCount, TRUE];
+      }
+    }
+    return $examples;
+  }
+
+  /**
+   * @dataProvider getQuicksearchEmptyInputExamples
+   */
+  public function testQuicksearchEmptyInput(array $filters, string $input, int $expectedCount, bool $fts = FALSE): void {
+    Setting::set(FALSE)
+      ->addValue('quicksearch_options', ['sort_name', 'Phone.phone_numeric', 'Address.city', 'Email.email'])
+      ->addValue('includeEmailInName', TRUE)
+      ->addValue('includeWildCardInName', TRUE)
+      ->addValue('search_mysql_fts', $fts)
+      ->execute();
+
+    $this->createTestRecord('Contact', [
+      'first_name' => 'Anna',
+      'last_name' => 'Example',
+      'phone_primary.phone' => '555-0101',
+      'email_primary.email' => 'anna@example.org',
+      'address_primary.city' => 'Graz',
+    ]);
+
+    $result = Contact::autocomplete(FALSE)
+      ->setFormName('crmMenubar')
+      ->setFieldName('crm-qsearch-input')
+      ->setFilters($filters)
+      ->setInput($input)
+      ->execute();
+
+    $this->assertCount($expectedCount, $result);
   }
 
   public function testQuicksearchAutocompleteWithLeadingWildcardPhone(): void {
@@ -706,6 +950,7 @@ class AutocompleteQuicksearchTest extends \api\v4\Api4TestBase {
 
     $this->assertCount(1, $mercedes);
     $this->assertEquals($mercedes[0]['id'], $contacts[2]['id']);
+    $this->assertSame('Ccc, C :: Mercedes', $mercedes[0]['label']);
 
     // Ferrari (1) should not match Tesla (10)
     $ferrari = Contact::autocomplete(FALSE)

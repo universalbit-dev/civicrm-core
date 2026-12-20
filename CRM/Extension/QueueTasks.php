@@ -36,6 +36,11 @@ class CRM_Extension_QueueTasks {
     // which should in turn source extension download urls from a trusted directory URL
     // TODO: keep track of the trust chain so we can verify the source one last time here
     $downloader = CRM_Extension_System::singleton()->getDownloader();
+    // The GUI already blocks this path when downloads are disabled
+    // but we need this because of cv.
+    if (!$downloader->isEnabled()) {
+      throw new CRM_Extension_Exception('The system administrator has disabled extension downloads.');
+    }
     if (!$downloader->fetch($url, $zipFile)) {
       throw new CRM_Extension_Exception("Failed to download: $url");
     }
@@ -107,9 +112,10 @@ class CRM_Extension_QueueTasks {
     }
     finally {
       // Delete `CachedCiviContainer.*.php`, `CachedExtLoader.*.php`, and similar.
-      $config = CRM_Core_Config::singleton();
-      // $config->cleanup(1);
-      $config->cleanupCaches(FALSE);
+      // Don't rebuild here: this process still has the old code loaded, and a rebuild
+      // would load the new classes next to it. The "rebuild" task does that in a fresh process.
+      CRM_Core_Config::singleton()->cleanup(1, FALSE);
+      CRM_Extension_System::singleton()->getCache()->flush();
     }
 
     return TRUE;
@@ -118,6 +124,21 @@ class CRM_Extension_QueueTasks {
   public static function rebuild(CRM_Queue_TaskContext $ctx): bool {
     Civi::rebuild(['*' => TRUE, 'sessions' => FALSE])->execute();
     // FIXME: For 6.1+:, use: Civi::rebuild(['*' => TRUE, 'sessions' => FALSE]);
+    return TRUE;
+  }
+
+  /**
+   * Clear the caches after new code is swapped in, without applying it (no managed entities, triggers, routes, etc).
+   */
+  public static function clearCaches(CRM_Queue_TaskContext $ctx): bool {
+    Civi::rebuild([
+      'files' => TRUE,
+      'tables' => TRUE,
+      'sessions' => FALSE,
+      'metadata' => TRUE,
+      'system' => TRUE,
+      'userjob' => TRUE,
+    ])->execute();
     return TRUE;
   }
 

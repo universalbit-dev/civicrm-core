@@ -1,0 +1,21 @@
+<div af-fieldset="">
+  <div class="af-container af-layout-inline">
+    <af-field name="ContributionSoft_Contact_contact_id_01.sort_name,ContributionSoft_Contact_contact_id_01.email_primary.email" defn="{label: 'Soft Credit To', input_type: 'Text', input_attrs: {placeholder: 'Name or Email'}}" />
+    <af-field name="ContributionSoft_Contribution_contribution_id_01_Contribution_Contact_contact_id_01.sort_name,ContributionSoft_Contribution_contribution_id_01_Contribution_Contact_contact_id_01.email_primary.email" defn="{label: 'Contributor', input_type: 'Text', input_attrs: {placeholder: 'Name or Email'}}" />
+    <af-field name="soft_credit_type_id" defn="{input_attrs: {multiple: true}}" />
+    <af-field name="amount" defn="{label: 'Soft Credit Amount', required: false, input_type: 'Number', search_range: true}" />
+  </div>
+  <div class="af-container af-layout-inline">
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.receive_date" defn="{label: 'Contribution Date', input_type: 'Select', search_range: true, input_attrs: {}}" />
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.contribution_status_id" defn="{input_attrs: {multiple: true}}" />
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.financial_type_id" defn="{input_attrs: {multiple: true}}" />
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.campaign_id" defn="{input_attrs: {multiple: true}}" />
+  </div>
+  <details class="af-container af-layout-inline" af-title="More Filters">
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.contribution_page_id" defn="{input_attrs: {multiple: true}}" />
+    <af-field name="pcp_id" defn="{input_attrs: {multiple: true}}" />
+    <af-field name="pcp_display_in_roll" defn="{input_type: 'Radio', label: 'Show on Honor Roll?'}" />
+    <af-field name="ContributionSoft_Contribution_contribution_id_01.is_test" defn="{input_type: 'Radio', afform_default: '0', label: 'Test Contribution?'}" />
+  </details>
+  <crm-search-display-table search-name="Find_Soft_Credits" display-name="Find_Soft_Credits_Table"></crm-search-display-table>
+</div>

@@ -24,15 +24,20 @@ use Civi\Api4\Activity;
 use Civi\Api4\Contact;
 use Civi\Api4\ContactType;
 use Civi\Api4\Individual;
+use Civi\Api4\OptionGroup;
 use Civi\Api4\RelationshipCache;
+use Civi\Core\Event\GenericHookEvent;
+use Civi\Core\HookInterface;
 use Civi\Test\TransactionalInterface;
 
 /**
  * @group headless
  */
-class GetLinksTest extends Api4TestBase implements TransactionalInterface {
+class GetLinksTest extends Api4TestBase implements HookInterface, TransactionalInterface {
 
   protected ?array $enableComponents = ['*'];
+
+  private bool $addTestRouteLink = FALSE;
 
   public function testContactLinks(): void {
     $links = Contact::getLinks(FALSE)
@@ -157,6 +162,192 @@ class GetLinksTest extends Api4TestBase implements TransactionalInterface {
     $this->assertStringContainsString("id={$acts[2]}", $links['delete']['path']);
     $this->assertStringContainsString("caseid=$case1", $links['delete']['path']);
     $this->assertStringNotContainsString("id={$acts[2]}", $links['add']['path']);
+  }
+
+  public function testActivityAddLinks(): void {
+    $contact1 = $this->createTestRecord('Individual')['id'];
+    $contact2 = $this->createTestRecord('Individual')['id'];
+
+    // Expanding with target_contact_id
+    $linksByTarget = Activity::getLinks(FALSE)
+      ->addWhere('ui_action', '=', 'add')
+      ->setExpandMultiple(TRUE)
+      ->addValue('target_contact_id', $contact1)
+      ->execute()->indexBy('text');
+    $this->assertGreaterThan(1, count((array) $linksByTarget));
+    $this->assertArrayHasKey('Meeting', (array) $linksByTarget);
+    $this->assertStringContainsString("cid={$contact1}", $linksByTarget['Meeting']['path']);
+
+    // Expanding with all_contact_id
+    $linksByAll = Activity::getLinks(FALSE)
+      ->addWhere('ui_action', '=', 'add')
+      ->setExpandMultiple(TRUE)
+      ->addValue('all_contact_id', $contact1)
+      ->execute()->indexBy('text');
+    $this->assertGreaterThan(1, count((array) $linksByAll));
+    $this->assertArrayHasKey('Meeting', (array) $linksByAll);
+    $this->assertStringContainsString("cid={$contact1}", $linksByAll['Meeting']['path']);
+
+    // Multiple contact IDs in all_contact_id should not expand
+    $linksMultiple = Activity::getLinks(FALSE)
+      ->addWhere('ui_action', '=', 'add')
+      ->setExpandMultiple(TRUE)
+      ->addValue('all_contact_id', [$contact1, $contact2])
+      ->execute();
+    $this->assertCount(1, $linksMultiple);
+    $this->assertSame('add', $linksMultiple[0]['ui_action']);
+  }
+
+  public function testOptionGroupValuesLinks(): void {
+    $getPath = fn(array $values) => OptionGroup::getLinks(FALSE)
+      ->setValues($values)
+      ->addWhere('ui_action', '=', 'values')
+      ->execute()->single()['path'];
+    // A group without its own screen uses the generic values screen
+    $this->assertSame('civicrm/admin/option/group/values#?gid=12', $getPath(['id' => 12, 'name' => 'contribution_status']));
+    // A group with its own screen links there
+    $this->assertSame('civicrm/admin/options/from_email_address?reset=1', $getPath(['id' => 13, 'name' => 'from_email_address']));
+    // The name is looked up when only the id is given
+    $groupId = \CRM_Core_DAO::getFieldValue('CRM_Core_DAO_OptionGroup', 'contribution_status', 'id', 'name');
+    $this->assertSame("civicrm/admin/option/group/values#?gid=$groupId", $getPath(['id' => $groupId]));
+  }
+
+  public function tearDown(): void {
+    $this->addTestRouteLink = FALSE;
+    \Civi::cache('metadata')->clear();
+    parent::tearDown();
+  }
+
+  public function testRoutePermission(): void {
+    $this->addTestRouteLink = TRUE;
+    \Civi::cache('metadata')->clear();
+    $this->createLoggedInUser();
+    $permissionClass = \CRM_Core_Config::singleton()->userPermissionClass;
+    $permissionClass->permissions = ['access CiviCRM', 'view all contacts'];
+    $contactId = $this->createTestRecord('Individual')['id'];
+
+    $action = Contact::getLinks();
+    $this->assertTrue($action->getCheckPermissions());
+    $linksWithPermissionCheck = $action
+      ->addSelect('entity', 'api_action', 'api_values', 'ui_action', 'path')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', 'IN', ['test_route_permission', 'test_external_link'])
+      ->execute()->indexBy('ui_action');
+    $this->assertArrayNotHasKey('test_route_permission', (array) $linksWithPermissionCheck);
+    $this->assertArrayHasKey('test_external_link', (array) $linksWithPermissionCheck);
+
+    $permissionClass->permissions[] = 'administer CiviCRM data';
+    $linksWhenPermitted = Contact::getLinks()
+      ->addSelect('entity', 'api_action', 'api_values', 'ui_action', 'path')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'test_route_permission')
+      ->execute();
+    $this->assertCount(1, $linksWhenPermitted);
+
+    $permissionClass->permissions = ['access CiviCRM', 'view all contacts'];
+    $linksWithoutPermissionCheck = Contact::getLinks(FALSE)
+      ->addSelect('entity', 'api_action', 'api_values', 'ui_action', 'path')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'test_route_permission')
+      ->execute();
+    $this->assertCount(1, $linksWithoutPermissionCheck);
+  }
+
+  public function testRoutePermissionOmittingPath(): void {
+    $this->addTestRouteLink = TRUE;
+    \Civi::cache('metadata')->clear();
+    $this->createLoggedInUser();
+    $permissionClass = \CRM_Core_Config::singleton()->userPermissionClass;
+    $contactId = $this->createTestRecord('Individual')['id'];
+
+    // User can get Contact via API ('view all contacts') but cannot access civicrm/contact/view ('access CiviCRM')
+    $permissionClass->permissions = ['view all contacts'];
+
+    $withPath = Contact::getLinks()
+      ->addSelect('entity', 'api_action', 'api_values', 'ui_action', 'path')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(0, $withPath);
+    $this->assertSame([], (array) $withPath);
+
+    $withoutPath = Contact::getLinks()
+      ->addSelect('entity', 'api_action', 'api_values', 'ui_action')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(0, $withoutPath);
+    $this->assertSame([], (array) $withoutPath);
+
+    $minimalSelect = Contact::getLinks()
+      ->addSelect('ui_action', 'text')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(0, $minimalSelect);
+    $this->assertSame([], (array) $minimalSelect);
+
+    $rowCountDenied = Contact::getLinks()
+      ->selectRowCount()
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(0, $rowCountDenied);
+    $this->assertSame(0, $rowCountDenied->countMatched());
+
+    // Granting 'access CiviCRM' allows the route while keeping only the requested projection
+    $permissionClass->permissions = ['access CiviCRM', 'view all contacts'];
+    $minimalPermitted = Contact::getLinks()
+      ->addSelect('ui_action', 'text')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(1, $minimalPermitted);
+    $this->assertSame(['ui_action' => 'view', 'text' => 'View Contact'], $minimalPermitted->first());
+
+    $rowCountPermitted = Contact::getLinks()
+      ->selectRowCount()
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'view')
+      ->execute();
+    $this->assertCount(1, $rowCountPermitted);
+    $this->assertSame(1, $rowCountPermitted->countMatched());
+
+    // Custom hook route link vs external link when path is omitted
+    $linksWithoutPath = Contact::getLinks()
+      ->addSelect('ui_action', 'text')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', 'IN', ['test_route_permission', 'test_external_link'])
+      ->execute()->indexBy('ui_action');
+    $this->assertCount(1, $linksWithoutPath);
+    $this->assertArrayNotHasKey('test_route_permission', (array) $linksWithoutPath);
+    $this->assertSame(['ui_action' => 'test_external_link', 'text' => 'Test external link'], $linksWithoutPath['test_external_link']);
+
+    $permissionClass->permissions[] = 'administer CiviCRM data';
+    $hookLinkPermitted = Contact::getLinks()
+      ->addSelect('ui_action', 'text')
+      ->addValue('id', $contactId)
+      ->addWhere('ui_action', '=', 'test_route_permission')
+      ->execute();
+    $this->assertCount(1, $hookLinkPermitted);
+    $this->assertSame(['ui_action' => 'test_route_permission', 'text' => 'Test route permission'], $hookLinkPermitted->first());
+  }
+
+  public function on_civi_api4_getLinks(GenericHookEvent $event): void {
+    if ($this->addTestRouteLink && $event->entity === 'Contact') {
+      $event->links[] = [
+        'ui_action' => 'test_route_permission',
+        'api_action' => 'get',
+        'path' => 'civicrm/admin/custom/group/edit?reset=1&id=[id]',
+        'text' => 'Test route permission',
+      ];
+      $event->links[] = [
+        'ui_action' => 'test_external_link',
+        'api_action' => 'get',
+        'path' => 'https://example.com/civicrm/admin/custom/group/edit?id=[id]',
+        'text' => 'Test external link',
+      ];
+    }
   }
 
 }

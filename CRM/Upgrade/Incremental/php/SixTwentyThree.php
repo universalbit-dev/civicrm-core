@@ -29,6 +29,130 @@ class CRM_Upgrade_Incremental_php_SixTwentyThree extends CRM_Upgrade_Incremental
    */
   public function upgrade_6_23_alpha1($rev): void {
     $this->addTask(ts('Upgrade DB to %1: SQL', [1 => $rev]), 'runSql', $rev);
+    $this->addTask('Add Legal Name to the individual name fields in Display Preferences', 'addLegalNameEditOption');
+    $this->addTask('Make OptionValue.is_default required', 'alterSchemaField', 'OptionValue', 'is_default', [
+      'title' => ts('Option is Default?'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this the default option for the group?'),
+      'add' => '1.5',
+      'default' => FALSE,
+      'input_attrs' => [
+        'label' => ts('Default'),
+      ],
+    ]);
+    $this->addTask('Make OptionValue.is_optgroup required', 'alterSchemaField', 'OptionValue', 'is_optgroup', [
+      'title' => ts('Option is Header?'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this row simply a display header? Expected usage is to render these as OPTGROUP tags within a SELECT field list of options?'),
+      'add' => '1.5',
+      'default' => FALSE,
+    ]);
+    $this->addTask('Make OptionValue.is_reserved required', 'alterSchemaField', 'OptionValue', 'is_reserved', [
+      'title' => ts('Option Is Reserved?'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this a predefined system object?'),
+      'add' => '1.5',
+      'default' => FALSE,
+    ]);
+    $this->addTask('Make OptionValue.is_active required', 'alterSchemaField', 'OptionValue', 'is_active', [
+      'title' => ts('Option Is Active'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this option active?'),
+      'add' => '1.5',
+      'default' => TRUE,
+      'input_attrs' => [
+        'label' => ts('Enabled'),
+      ],
+    ]);
+    $this->addTask('Make ContributionPage.is_partial_payment required', 'alterSchemaField', 'ContributionPage', 'is_partial_payment', [
+      'title' => ts('Allow Partial Payment'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('is partial payment enabled for this online contribution page'),
+      'add' => '4.3',
+      'default' => FALSE,
+    ]);
+    $this->addTask('Make CustomField.is_active required', 'alterSchemaField', 'CustomField', 'is_active', [
+      'title' => ts('Enabled'),
+      'sql_type' => 'boolean',
+      'input_type' => 'Toggle',
+      'required' => TRUE,
+      'description' => ts('Is this property active?'),
+      'add' => '1.1',
+      'default' => TRUE,
+      'input_attrs' => [
+        'label' => ts('Enabled'),
+      ],
+    ]);
+    $this->addTask('Make Extension.is_active required', 'alterSchemaField', 'Extension', 'is_active', [
+      'title' => ts('Extension is Active?'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this extension active?'),
+      'add' => '4.2',
+      'default' => TRUE,
+      'input_attrs' => [
+        'label' => ts('Enabled'),
+      ],
+    ]);
+    $this->addTask('Make MembershipType.is_active required', 'alterSchemaField', 'MembershipType', 'is_active', [
+      'title' => ts('Is Active'),
+      'sql_type' => 'boolean',
+      'input_type' => 'CheckBox',
+      'required' => TRUE,
+      'description' => ts('Is this membership_type enabled'),
+      'add' => '1.5',
+      'default' => TRUE,
+      'input_attrs' => [
+        'label' => ts('Enabled'),
+      ],
+    ]);
+    // The SMS Providers screen moved to the new civi_sms extension; enable it so existing sites keep it.
+    $this->addExtensionTask('Enable CiviSMS extension', ['civi_sms']);
+    $this->addTask('Keep "member_use_civicrm_membership_payment_table" enabled on existing sites', 'keepMembershipPaymentTableEnabled');
+  }
+
+  /**
+   * Add Legal Name as an individual name field that can be switched on in Display Preferences.
+   */
+  public static function addLegalNameEditOption(): bool {
+    \CRM_Core_BAO_OptionValue::ensureOptionValueExists([
+      'option_group_id' => 'contact_edit_options',
+      'name' => 'Legal Name',
+      'label' => ts('Legal Name'),
+      'value' => 18,
+      'filter' => 2,
+      'is_reserved' => 1,
+    ]);
+    return TRUE;
+  }
+
+  /**
+   * Keep the membership payment table in use on sites upgrading to 6.23.
+   *
+   * The setting now defaults to disabled, but extensions may still read the table, so only new installs start without it. Domains that set it explicitly are left alone.
+   *
+   * @return bool
+   */
+  public static function keepMembershipPaymentTableEnabled(): bool {
+    $domainIDs = CRM_Core_DAO::executeQuery('SELECT id FROM civicrm_domain')->fetchMap('id', 'id');
+    foreach ($domainIDs as $domainID) {
+      $settings = Civi::settings((int) $domainID);
+      if (!$settings->hasExplicit('member_use_civicrm_membership_payment_table')) {
+        $settings->set('member_use_civicrm_membership_payment_table', TRUE);
+      }
+    }
+    return TRUE;
   }
 
 }

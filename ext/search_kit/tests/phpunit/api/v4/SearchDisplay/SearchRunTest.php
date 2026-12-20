@@ -3483,7 +3483,7 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
           'pager' => [],
           'toolbar' => [
             [
-              'path' => 'civicrm/test',
+              'path' => '/test',
               'text' => 'Test',
               'condition' => [
                 'check user permission',
@@ -4562,6 +4562,48 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
     $this->assertContains($childGroup['id'], $returnedIds, 'Matching child group should be returned when filtering by title');
   }
 
+  /**
+   * Test row_count for a hierarchical SearchDisplay with multi-parent groups.
+   */
+  public function testHierarchicalMultiParentRowCount(): void {
+    $prefix = uniqid(__FUNCTION__) . '_';
+    $parent1 = $this->createTestRecord('Group', ['title' => $prefix . 'P1']);
+    $parent2 = $this->createTestRecord('Group', ['title' => $prefix . 'P2']);
+    $child = $this->createTestRecord('Group', [
+      'title' => $prefix . 'Child',
+      'parents' => [$parent1['id'], $parent2['id']],
+    ]);
+
+    $params = [
+      'checkPermissions' => FALSE,
+      'savedSearch' => [
+        'api_entity' => 'Group',
+        'api_params' => [
+          'version' => 4,
+          'select' => ['id', 'title'],
+          'where' => [['id', 'IN', [$parent1['id'], $parent2['id'], $child['id']]]],
+        ],
+      ],
+      'display' => [
+        'type' => 'table',
+        'settings' => [
+          'hierarchical' => TRUE,
+          'limit' => 2,
+          'columns' => [
+            ['type' => 'field', 'key' => 'title', 'sortable' => TRUE],
+          ],
+        ],
+      ],
+    ];
+
+    $page1 = civicrm_api4('SearchDisplay', 'run', ['return' => 'page:1'] + $params);
+    $this->assertCount(2, $page1);
+
+    $rowCount = civicrm_api4('SearchDisplay', 'run', ['return' => 'row_count'] + $params);
+    $this->assertSame(4, $rowCount->count());
+    $this->assertSame(0, $rowCount->countFetched());
+  }
+
   public function testMultiEntityAndGroupByRowKeys(): void {
     $lastName = uniqid(__FUNCTION__);
     $cids = $this->saveTestRecords('Contact', [
@@ -4679,6 +4721,114 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
     $aggLinkParams['display']['settings']['sort'] = [['id', 'ASC']];
     $aggLinkPage = civicrm_api4('SearchDisplay', 'run', $aggLinkParams + ['return' => 'page:1']);
     $this->assertEmpty($aggLinkPage[0]['columns'][2]['links']);
+  }
+
+  /**
+   * Search displays only show links whose routes the current user has permission to access.
+   */
+  public function testLinkRoutePermissions(): void {
+    $this->createLoggedInUser();
+    $contact = $this->createTestRecord('Individual', [
+      'first_name' => 'RouteTest',
+      'last_name' => uniqid(__FUNCTION__),
+    ]);
+
+    $params = [
+      'return' => 'page:1',
+      'savedSearch' => [
+        'api_entity' => 'Contact',
+        'api_params' => [
+          'version' => 4,
+          'select' => ['id', 'first_name', 'display_name'],
+          'where' => [['id', '=', $contact['id']]],
+        ],
+      ],
+      'display' => [
+        'type' => 'table',
+        'label' => __FUNCTION__,
+        'settings' => [
+          'toolbar' => [
+            [
+              'path' => 'civicrm/admin/custom/group/edit',
+              'text' => 'Restricted Toolbar',
+            ],
+            [
+              'path' => 'https://example.com/toolbar',
+              'text' => 'External Toolbar',
+            ],
+          ],
+          'columns' => [
+            [
+              'key' => 'display_name',
+              'type' => 'field',
+              'link' => [
+                'entity' => 'Contact',
+                'action' => 'view',
+              ],
+            ],
+            [
+              'key' => 'first_name',
+              'type' => 'field',
+              'link' => [
+                'path' => 'civicrm/admin/custom/group/edit?reset=1&id=[id]',
+              ],
+            ],
+            [
+              'type' => 'links',
+              'links' => [
+                [
+                  'entity' => 'Contact',
+                  'action' => 'view',
+                  'text' => 'View Contact',
+                ],
+                [
+                  'path' => 'civicrm/admin/custom/group/edit?reset=1&id=[id]',
+                  'text' => 'Restricted Path',
+                ],
+                [
+                  'path' => 'https://example.com/contact/[id]',
+                  'text' => 'External Link',
+                ],
+              ],
+            ],
+          ],
+        ],
+      ],
+    ];
+
+    $permissionClass = \CRM_Core_Config::singleton()->userPermissionClass;
+
+    // 1. User lacks both 'access CiviCRM' (Contact view route) and 'administer CiviCRM data' (custom group route)
+    $permissionClass->permissions = ['view all contacts', 'administer search_kit'];
+    $result = civicrm_api4('SearchDisplay', 'run', $params);
+    $this->assertSame(['External Toolbar'], array_column($result->toolbar, 'text'));
+    $this->assertArrayNotHasKey('links', $result[0]['columns'][0]);
+    $this->assertArrayNotHasKey('links', $result[0]['columns'][1]);
+    $this->assertSame(['External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
+
+    // 2. Granting 'access CiviCRM' reveals Contact view links, while custom group route remains hidden
+    $permissionClass->permissions = ['access CiviCRM', 'view all contacts', 'administer search_kit'];
+    $result = civicrm_api4('SearchDisplay', 'run', $params);
+    $this->assertSame(['External Toolbar'], array_column($result->toolbar, 'text'));
+    $this->assertCount(1, $result[0]['columns'][0]['links']);
+    $this->assertArrayNotHasKey('links', $result[0]['columns'][1]);
+    $this->assertSame(['View Contact', 'External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
+
+    // 3. Granting 'administer CiviCRM data' reveals all links
+    $permissionClass->permissions[] = 'administer CiviCRM data';
+    $result = civicrm_api4('SearchDisplay', 'run', $params);
+    $this->assertSame(['Restricted Toolbar', 'External Toolbar'], array_column($result->toolbar, 'text'));
+    $this->assertCount(1, $result[0]['columns'][0]['links']);
+    $this->assertCount(1, $result[0]['columns'][1]['links']);
+    $this->assertSame(['View Contact', 'Restricted Path', 'External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
+
+    // 4. checkPermissions => FALSE bypasses route permission checks
+    $permissionClass->permissions = ['view all contacts', 'administer search_kit'];
+    $result = civicrm_api4('SearchDisplay', 'run', ['checkPermissions' => FALSE] + $params);
+    $this->assertSame(['Restricted Toolbar', 'External Toolbar'], array_column($result->toolbar, 'text'));
+    $this->assertCount(1, $result[0]['columns'][0]['links']);
+    $this->assertCount(1, $result[0]['columns'][1]['links']);
+    $this->assertSame(['View Contact', 'Restricted Path', 'External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
   }
 
 }

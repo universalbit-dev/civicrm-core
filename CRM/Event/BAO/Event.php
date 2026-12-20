@@ -931,16 +931,12 @@ WHERE civicrm_event.is_active = 1
       $fieldsFix['prefix']['is_show_location'] = 0;
     }
 
-    $blockCopyOfCustomValue = (!empty($params['custom']));
-
     /** @var \CRM_Event_DAO_Event $copyEvent */
     $copyEvent = CRM_Core_DAO::copyGeneric('CRM_Event_DAO_Event',
       ['id' => $id],
       // since the location is sharable, lets use the same loc_block_id.
       ['loc_block_id' => $eventValues['loc_block_id'] ?? NULL] + $params,
-      $fieldsFix,
-      NULL,
-      $blockCopyOfCustomValue
+      $fieldsFix
     );
     CRM_Price_BAO_PriceSet::copyPriceSet('civicrm_event', $id, $copyEvent->id);
     CRM_Core_DAO::copyGeneric('CRM_Core_DAO_UFJoin',
@@ -977,7 +973,9 @@ WHERE civicrm_event.is_active = 1
 
     $copyEvent->save();
 
-    if ($blockCopyOfCustomValue) {
+    // Submitted custom values replace the copied ones. Values the form didn't submit (e.g. a file
+    // that wasn't replaced) keep the copied value.
+    if (!empty($params['custom'])) {
       foreach ($params['custom'] as &$values) {
         foreach ($values as &$value) {
           // Ensure we don't copy over the template's id if it is passed in
@@ -1115,6 +1113,19 @@ WHERE civicrm_event.is_active = 1
           ->addWhere('entity_id', '=', $participantId)
           ->addSelect('contribution_id')
           ->execute()->first()['contribution_id'] ?? NULL;
+        // No contribution found yet, and this is the primary participant? That
+        // can happen when primary has no line items, even when additional participants
+        // do, and in that case, we still want to know the Contribution ID, so that
+        // the primary participant will receive the invoice.
+        if (!$contributionID && empty($additional->registered_by_id)) {
+          $contributionID = \Civi\Api4\LineItem::get(FALSE)
+            ->addSelect('contribution_id')
+            ->addJoin('Participant AS p', 'INNER', ['entity_id', '=', 'p.id'])
+            ->addWhere('entity_table', '=', 'civicrm_participant')
+            ->addWhere('p.registered_by_id', '=', $participantId)
+            ->execute()
+            ->first()['contribution_id'] ?? NULL;
+        }
       }
       [$displayName, $email] = CRM_Contact_BAO_Contact_Location::getEmailDetails($contactID);
       $notifyEmail = CRM_Utils_Array::valueByRegexKey('/^email-/', $participantParams) ?? $email;
@@ -1163,7 +1174,8 @@ WHERE civicrm_event.is_active = 1
           $sendTemplateParams['cc'] = $eventValues['cc_confirm'] ?? NULL;
           $sendTemplateParams['bcc'] = $eventValues['bcc_confirm'] ?? NULL;
 
-          if (Civi::settings()->get('invoice_is_email_pdf') && $contributionID) {
+          // The invoice is for the primary participant, who placed the order.
+          if (Civi::settings()->get('invoice_is_email_pdf') && $contributionID && empty($additional->registered_by_id)) {
             $sendTemplateParams['isEmailPdf'] = TRUE;
           }
           CRM_Core_BAO_MessageTemplate::sendTemplate($sendTemplateParams);

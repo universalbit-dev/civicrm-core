@@ -21,14 +21,19 @@ namespace api\v4\Entity;
 
 use api\v4\Api4TestBase;
 use Civi\API\Exception\UnauthorizedException;
+use Civi\Api4\Contact;
 use Civi\Api4\Group;
 use Civi\Api4\GroupContact;
+use Civi\Core\HookInterface;
+use Civi\Test\ACLPermissionTrait;
 use Civi\Test\TransactionalInterface;
 
 /**
  * @group headless
  */
-class GroupTest extends Api4TestBase implements TransactionalInterface {
+class GroupTest extends Api4TestBase implements TransactionalInterface, HookInterface {
+
+  use ACLPermissionTrait;
 
   protected ?array $enableComponents = ['*'];
 
@@ -303,25 +308,28 @@ class GroupTest extends Api4TestBase implements TransactionalInterface {
       ->addOrderBy('title')
       ->execute();
 
-    $this->assertCount(5, $herarchical);
+    $this->assertCount(6, $herarchical);
     $this->assertEquals($parent2['id'], $herarchical[0]['id']);
     $this->assertSame(0, $herarchical[0]['_depth']);
-    // Parent 2 has 2 descendents; child2 and subChild
-    $this->assertSame(2, $herarchical[0]['_descendents']);
+    // Parent 2 has 3 descendents; child2, subChild, and child1
+    $this->assertSame(3, $herarchical[0]['_descendents']);
     $this->assertEquals($child2['id'], $herarchical[1]['id']);
     $this->assertSame(1, $herarchical[1]['_depth']);
     $this->assertSame(1, $herarchical[1]['_descendents']);
     $this->assertEquals($subChild['id'], $herarchical[2]['id']);
     $this->assertSame(2, $herarchical[2]['_depth']);
     $this->assertSame(0, $herarchical[2]['_descendents']);
+    $this->assertEquals($child1['id'], $herarchical[3]['id']);
+    $this->assertSame(1, $herarchical[3]['_depth']);
+    $this->assertSame(0, $herarchical[3]['_descendents']);
     // Parent1 comes after parent2, alphabetically
-    $this->assertEquals($parent1['id'], $herarchical[3]['id']);
-    $this->assertSame(0, $herarchical[3]['_depth']);
-    $this->assertSame(1, $herarchical[3]['_descendents']);
+    $this->assertEquals($parent1['id'], $herarchical[4]['id']);
+    $this->assertSame(0, $herarchical[4]['_depth']);
+    $this->assertSame(1, $herarchical[4]['_descendents']);
     // Parent 1 has 1 descendent; child1
-    $this->assertEquals($child1['id'], $herarchical[4]['id']);
-    $this->assertSame(1, $herarchical[4]['_depth']);
-    $this->assertSame(0, $herarchical[4]['_descendents']);
+    $this->assertEquals($child1['id'], $herarchical[5]['id']);
+    $this->assertSame(1, $herarchical[5]['_depth']);
+    $this->assertSame(0, $herarchical[5]['_descendents']);
 
     // Test paginated hierarchical queries with deferred hydration of extra fields
     $page1 = Group::get(FALSE)
@@ -336,7 +344,7 @@ class GroupTest extends Api4TestBase implements TransactionalInterface {
     $this->assertSame($parent2['id'], $page1[0]['id']);
     $this->assertSame($parent2['title'], $page1[0]['title']);
     $this->assertSame(0, $page1[0]['_depth']);
-    $this->assertSame(2, $page1[0]['_descendents']);
+    $this->assertSame(3, $page1[0]['_descendents']);
     $this->assertSame($child2['id'], $page1[1]['id']);
     $this->assertSame($child2['title'], $page1[1]['title']);
     $this->assertSame(1, $page1[1]['_depth']);
@@ -353,9 +361,41 @@ class GroupTest extends Api4TestBase implements TransactionalInterface {
     $this->assertSame($subChild['id'], $page2[0]['id']);
     $this->assertSame($subChild['title'], $page2[0]['title']);
     $this->assertSame(2, $page2[0]['_depth']);
-    $this->assertSame($parent1['id'], $page2[1]['id']);
-    $this->assertSame($parent1['title'], $page2[1]['title']);
-    $this->assertSame(0, $page2[1]['_depth']);
+    $this->assertSame($child1['id'], $page2[1]['id']);
+    $this->assertSame($child1['title'], $page2[1]['title']);
+    $this->assertSame(1, $page2[1]['_depth']);
+
+    $page3 = Group::get(FALSE)
+      ->addWhere('id', 'IN', [$parent1['id'], $parent2['id'], $child1['id'], $child2['id'], $subChild['id']])
+      ->addSelect('id', 'title', '_depth', '_descendents')
+      ->addOrderBy('title')
+      ->setLimit(2)
+      ->setOffset(4)
+      ->execute();
+
+    $this->assertCount(2, $page3);
+    $this->assertSame($parent1['id'], $page3[0]['id']);
+    $this->assertSame($parent1['title'], $page3[0]['title']);
+    $this->assertSame(0, $page3[0]['_depth']);
+    $this->assertSame($child1['id'], $page3[1]['id']);
+    $this->assertSame($child1['title'], $page3[1]['title']);
+    $this->assertSame(1, $page3[1]['_depth']);
+
+    // Test row_count with _depth and no limit counts flattened rows without materializing them
+    $countOnly = Group::get(FALSE)
+      ->addWhere('id', 'IN', [$parent1['id'], $parent2['id'], $child1['id'], $child2['id'], $subChild['id']])
+      ->addSelect('row_count', '_depth')
+      ->execute();
+    $this->assertSame(6, $countOnly->count());
+    $this->assertSame(0, $countOnly->countFetched());
+
+    // Same as above but with _depth selected first, as SearchKit does
+    $countOnly = Group::get(FALSE)
+      ->addWhere('id', 'IN', [$parent1['id'], $parent2['id'], $child1['id'], $child2['id'], $subChild['id']])
+      ->addSelect('_depth', 'row_count')
+      ->execute();
+    $this->assertSame(6, $countOnly->count());
+    $this->assertSame(0, $countOnly->countFetched());
 
     // Test ordering by an expression alias in a paginated query with deferred hydration
     $pageWithAlias = Group::get(FALSE)
@@ -595,6 +635,75 @@ class GroupTest extends Api4TestBase implements TransactionalInterface {
       ->addWhere('id', '=', $newReserved['id'])
       ->execute();
     $this->assertCount(1, $deleted);
+  }
+
+  public function testContactCountPermissionsAndDeleted(): void {
+    $uniqueName = 'CountMe_' . uniqid();
+    $allowedContact = $this->createTestRecord('Contact', ['first_name' => $uniqueName]);
+    $disallowedContact = $this->createTestRecord('Contact', ['first_name' => $uniqueName]);
+    $deletedContact = $this->createTestRecord('Contact', ['first_name' => $uniqueName]);
+
+    $staticGroup = $this->createTestRecord('Group');
+    foreach ([$allowedContact['id'], $disallowedContact['id'], $deletedContact['id']] as $cid) {
+      GroupContact::create(FALSE)
+        ->addValue('group_id', $staticGroup['id'])
+        ->addValue('contact_id', $cid)
+        ->execute();
+    }
+
+    $savedSearch = $this->createTestRecord('SavedSearch', [
+      'api_entity' => 'Contact',
+      'api_params' => [
+        'version' => 4,
+        'select' => ['id'],
+        'where' => [['first_name', '=', $uniqueName]],
+      ],
+    ]);
+    $smartGroup = $this->createTestRecord('Group', [
+      'saved_search_id' => $savedSearch['id'],
+    ]);
+    Group::refresh(FALSE)->addWhere('id', '=', $smartGroup['id'])->execute();
+
+    // Trash the third contact after refreshing smart group cache so both cache and static tables contain it
+    Contact::delete(FALSE)->addWhere('id', '=', $deletedContact['id'])->execute();
+
+    $groupIds = [$staticGroup['id'], $smartGroup['id']];
+
+    // Without permission checks, deleted contacts are excluded
+    $groups = Group::get(FALSE)
+      ->addWhere('id', 'IN', $groupIds)
+      ->addSelect('id', 'contact_count')
+      ->execute()->indexBy('id');
+    $this->assertSame(2, $groups[$staticGroup['id']]['contact_count']);
+    $this->assertSame(2, $groups[$smartGroup['id']]['contact_count']);
+
+    // With permission checks and contact ACLs, only permitted non-deleted contacts are counted
+    $this->createLoggedInUser();
+    \CRM_Core_Config::singleton()->userPermissionClass->permissions = ['access CiviCRM'];
+    $this->allowedContactId = $allowedContact['id'];
+    \CRM_Utils_Hook::singleton()->setHook('civicrm_aclWhereClause', [$this, 'aclWhereOnlyOne']);
+    \CRM_Utils_Hook::singleton()->setHook('civicrm_aclGroup', function ($type, $contactID, $tableName, &$allGroups, &$currentGroups) use ($groupIds) {
+      if ($tableName === 'civicrm_group') {
+        $currentGroups = $groupIds;
+      }
+    });
+    \CRM_ACL_BAO_Cache::resetCache();
+
+    $groups = Group::get(TRUE)
+      ->addWhere('id', 'IN', $groupIds)
+      ->addSelect('id', 'contact_count')
+      ->execute()->indexBy('id');
+    $this->assertSame(1, $groups[$staticGroup['id']]['contact_count']);
+    $this->assertSame(1, $groups[$smartGroup['id']]['contact_count']);
+
+    // With 'view all contacts', all non-deleted contacts are counted
+    \CRM_Core_Config::singleton()->userPermissionClass->permissions = ['access CiviCRM', 'view all contacts'];
+    $groups = Group::get(TRUE)
+      ->addWhere('id', 'IN', $groupIds)
+      ->addSelect('id', 'contact_count')
+      ->execute()->indexBy('id');
+    $this->assertSame(2, $groups[$staticGroup['id']]['contact_count']);
+    $this->assertSame(2, $groups[$smartGroup['id']]['contact_count']);
   }
 
 }

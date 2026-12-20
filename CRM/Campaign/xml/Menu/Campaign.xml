@@ -29,15 +29,21 @@
     <access_arguments>administer CiviCampaign</access_arguments>
     <adminGroup>CiviCampaign</adminGroup>
     <component>CiviCampaign</component>
-    <weight>1</weight>
+  </item>
+  <item>
+    <path>civicrm/admin/campaign/surveyType/edit</path>
+    <title>Survey Type</title>
+    <page_callback>CRM_Campaign_Form_SurveyType</page_callback>
+    <access_arguments>administer CiviCampaign,administer CiviCRM data</access_arguments>
+    <component>CiviCampaign</component>
   </item>
   <item>
      <path>civicrm/admin/options/campaign_type</path>
      <title>Campaign Types</title>
      <desc>categorize your campaigns using campaign types.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
+     <access_arguments>administer CiviCRM data,administer CiviCampaign</access_arguments>
      <adminGroup>CiviCampaign</adminGroup>
-     <weight>2</weight>
      <component>CiviCampaign</component>
   </item>
   <item>
@@ -45,8 +51,8 @@
      <title>Campaign Status</title>
      <desc>Define statuses for campaign here.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
+     <access_arguments>administer CiviCRM data,administer CiviCampaign</access_arguments>
      <adminGroup>CiviCampaign</adminGroup>
-     <weight>3</weight>
      <component>CiviCampaign</component>
   </item>
   <item>
@@ -54,8 +60,8 @@
      <title>Engagement Index</title>
      <desc>Engagement levels.</desc>
      <page_callback>CRM_Admin_Page_Options</page_callback>
+     <access_arguments>administer CiviCRM data,administer CiviCampaign</access_arguments>
      <adminGroup>CiviCampaign</adminGroup>
-     <weight>4</weight>
      <component>CiviCampaign</component>
   </item>
   <item>
@@ -64,7 +70,6 @@
      <page_callback>CRM_Admin_Form_Generic</page_callback>
      <desc>Configure global CiviCampaign behaviors.</desc>
      <adminGroup>CiviCampaign</adminGroup>
-     <weight>10</weight>
      <component>CiviCampaign</component>
   </item>
   <item>
@@ -110,11 +115,6 @@
     <page_callback>CRM_Campaign_Form_Petition_Signature</page_callback>
     <access_arguments>sign CiviCRM Petition</access_arguments>
      <is_public>true</is_public>
-  </item>
-  <item>
-    <path>civicrm/petition/browse</path>
-    <title>View Petition Signatures</title>
-    <page_callback>CRM_Campaign_Page_Petition</page_callback>
   </item>
   <item>
      <path>civicrm/petition/confirm</path>

@@ -78,6 +78,7 @@ return [
           'pager' => [
             'show_count' => TRUE,
             'expose_limit' => TRUE,
+            'hide_single' => TRUE,
           ],
           'placeholder' => 5,
           // `revert` restores a template from the packaged original it was copied from, which
@@ -176,21 +177,19 @@ return [
                 ],
                 [
                   'task' => 'enable',
+                  'entity' => 'MessageTemplate',
                   'icon' => 'fa-toggle-on',
                   'text' => E::ts('Enable'),
                   'style' => 'default',
-                  'conditions' => [
-                    ['is_active', '=', FALSE],
-                  ],
+                  'conditions' => [],
                 ],
                 [
                   'task' => 'disable',
+                  'entity' => 'MessageTemplate',
                   'icon' => 'fa-toggle-off',
                   'text' => E::ts('Disable'),
                   'style' => 'default',
-                  'conditions' => [
-                    ['is_active', '=', TRUE],
-                  ],
+                  'conditions' => [],
                 ],
                 [
                   'task' => 'delete',

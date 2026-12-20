@@ -12,7 +12,6 @@
 use Civi\Api4\Contribution;
 use Civi\Api4\FinancialType;
 use Civi\Api4\LineItem;
-use Civi\Api4\Participant;
 use Civi\Api4\Payment;
 use Civi\Payment\Exception\PaymentProcessorException;
 
@@ -853,6 +852,13 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
 
     // CRM-7362 --add campaigns.
     CRM_Campaign_BAO_Campaign::addCampaign($this, $this->_values['campaign_id'] ?? NULL);
+
+    $this->add('select', 'contribution_page_id',
+      ts('Contribution Page'),
+      ['' => ts('- select -')] + CRM_Contribute_PseudoConstant::contributionPage(),
+      FALSE,
+      ['class' => 'crm-select2']
+    );
 
     if (empty($this->_payNow)) {
       CRM_Contribute_Form_SoftCredit::buildQuickForm($this);
@@ -1886,13 +1892,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       );
     }
 
-    $form->add('select', 'contribution_page_id',
-      ts('Contribution Page'),
-      ['' => ts('- select -')] + CRM_Contribute_PseudoConstant::contributionPage(),
-      FALSE,
-      ['class' => 'crm-select2']
-    );
-
     $form->add('textarea', 'note', ts('Notes'), ["rows" => 4, "cols" => 60]);
 
     $statusName = CRM_Contribute_PseudoConstant::contributionStatus(NULL, 'name');
@@ -1959,23 +1958,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       }
       if (!empty($this->_payNow)) {
         $this->_params['contribution_id'] = $this->_id;
-      }
-    }
-
-    if (!$this->getSubmittedValue('price_set_id') && !empty($submittedValues['total_amount']) && $this->getContributionID()) {
-      $existingContributionLineItems = $this->getExistingContributionLineItems();
-      foreach ($existingContributionLineItems as $item) {
-        if (count($existingContributionLineItems) === 1 && $item['entity_table'] === 'civicrm_participant') {
-          // CRM-10117 update the line items for participants.
-          // We can only do this for exactly 1 as otherwise we do not know how to allocate.
-          // @todo - we should handle this in LineItem::create() when we update the line item
-          // amount. The only issue is we need to double check how multiple registrations
-          // against 1 line item work.
-          Participant::update(FALSE)
-            ->addValue('fee_amount', $item['line_total_inclusive'])
-            ->addWhere('id', '=', $item['entity_id'])
-            ->execute();
-        }
       }
     }
 

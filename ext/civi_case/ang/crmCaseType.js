@@ -453,7 +453,7 @@
     }
 
     function createActivity(name, callback) {
-      CRM.loadForm(CRM.url('civicrm/admin/options/activity_type', {action: 'add', reset: 1, label: name, component_id: CRM.crmCaseType.caseComponentId}))
+      CRM.loadForm(CRM.url('civicrm/admin/option/group/values/add', {gid: 'activity_type', reset: 1, label: name, component_id: CRM.crmCaseType.caseComponentId}))
         .on('crmFormSuccess', function(e, data) {
           $scope.activityTypes[data.optionValue.name] = data.optionValue;
           $scope.activityTypeOptions.push(formatActivityTypeOption(data.optionValue));
@@ -529,7 +529,7 @@
       } else {
          // Not a known relationship type, so create on-the-fly.
          // At this point roleIdOrLabel must be the new label they just typed.
-         CRM.loadForm(CRM.url('civicrm/admin/reltype', {action: 'add', reset: 1, label_a_b: roleIdOrLabel}))
+         CRM.loadForm(CRM.url('civicrm/admin/reltype/edit', {action: 'add', reset: 1, label_a_b: roleIdOrLabel}))
           .on('crmFormSuccess', function(e, data) {
             var newType = Object.values(data.relationshipType)[0];
             $scope.$apply(function() {
@@ -607,7 +607,7 @@
     };
 
     $scope.newStatus = function() {
-      CRM.loadForm(CRM.url('civicrm/admin/options/case_status', {action: 'add', reset: 1}))
+      CRM.loadForm(CRM.url('civicrm/admin/option/group/values/add', {gid: 'case_status', reset: 1}))
         .on('crmFormSuccess', function(e, data) {
           $scope.caseStatuses[data.optionValue.name] = data.optionValue;
           $scope.selectedStatuses[data.optionValue.name] = true;

@@ -408,6 +408,10 @@
 - github      : cs-bennwas
   organization: civiservice.de
 
+- github      : cs0lar
+  name        : Cristiano Solarino
+  organization: BrightMinded
+  
 - github      : CsarRamos
   name        : César Ramos
   organization: iXiam
@@ -1228,6 +1232,10 @@
   organization: City of Winnipeg, Manitoba
 
 - github      : Matt5K
+
+- github      : mattsches
+  name        : Matthias Gutjahr
+  organization: SYSTOPIA
 
 - github      : MattTrim1
   name        : Matt Trim

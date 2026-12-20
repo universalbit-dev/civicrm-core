@@ -262,6 +262,7 @@ class CRM_Member_BAO_MembershipTest extends CiviUnitTestCase {
    * Test deleting membership payments with and without preserving contributions.
    */
   public function testDeleteMembershipPayment(): void {
+    Civi::settings()->set('member_use_civicrm_membership_payment_table', TRUE);
     $contactId = $this->individualCreate();
     $membership1 = $this->createTestEntity('Membership', [
       'contact_id' => $contactId,
@@ -1076,7 +1077,7 @@ class CRM_Member_BAO_MembershipTest extends CiviUnitTestCase {
         'relationship_type_id:name' => 'Employee of',
         'contact_id_a' => $formerEmployeeID,
         'contact_id_b' => $employerID,
-        'end_date' => date('Y-m-d', strtotime('-1 year')),
+        'end_date' => date('Y-m-d', strtotime('-1 month')),
         'is_active' => 1,
       ], 'former_' . $formerEmployeeID);
     }

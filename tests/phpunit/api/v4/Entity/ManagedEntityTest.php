@@ -419,6 +419,142 @@ class ManagedEntityTest extends Api4TestBase implements TransactionalInterface, 
   }
 
   /**
+   * Ensure the order of managed entity declarations does not matter
+   * (e.g. an OptionValue can be declared before its OptionGroup).
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testDeclarationOrder(): void {
+    $optionValue1 = [
+      'module' => 'civicrm',
+      'name' => 'testManagedOrderOptionValue',
+      'entity' => 'OptionValue',
+      'cleanup' => 'unused',
+      'update' => 'always',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'option_group_id.name' => 'testManagedOrderOptionGroup',
+          'value' => 1,
+          'label' => 'Option Value 1',
+          'is_active' => TRUE,
+        ],
+      ],
+    ];
+    $optionValue2 = [
+      'module' => 'civicrm',
+      'name' => 'testManagedOrderOptionValue2',
+      'entity' => 'OptionValue',
+      'cleanup' => 'unused',
+      'update' => 'always',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'option_group_id:name' => 'testManagedOrderOptionGroup',
+          'value' => 2,
+          'label' => 'Option Value 2',
+          'is_active' => TRUE,
+        ],
+      ],
+    ];
+    $optionGroup = [
+      'module' => 'civicrm',
+      'name' => 'testManagedOrderOptionGroup',
+      'entity' => 'OptionGroup',
+      'cleanup' => 'unused',
+      'update' => 'always',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'name' => 'testManagedOrderOptionGroup',
+          'title' => 'Test Managed Order Option Group',
+          'is_active' => TRUE,
+        ],
+      ],
+    ];
+    $navChild = [
+      'module' => 'civicrm',
+      'name' => 'testManagedOrderNavChild',
+      'entity' => 'Navigation',
+      'cleanup' => 'unused',
+      'update' => 'always',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'label' => 'Order Child',
+          'name' => 'Test_Order_Child',
+          'url' => 'civicrm/test-order-child',
+          'parent_id.name' => 'Test_Order_Parent',
+          'is_active' => TRUE,
+        ],
+      ],
+    ];
+    $navParent = [
+      'module' => 'civicrm',
+      'name' => 'testManagedOrderNavParent',
+      'entity' => 'Navigation',
+      'cleanup' => 'unused',
+      'update' => 'always',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'label' => 'Order Parent',
+          'name' => 'Test_Order_Parent',
+          'is_active' => TRUE,
+        ],
+      ],
+    ];
+
+    // Declare dependents before their parents
+    $this->_managedEntities = [$optionValue1, $optionValue2, $optionGroup, $navChild, $navParent];
+    CRM_Core_ManagedEntities::singleton(TRUE)->reconcile();
+
+    $groups = OptionGroup::get(FALSE)
+      ->addWhere('name', '=', 'testManagedOrderOptionGroup')
+      ->execute();
+    $this->assertCount(1, $groups);
+
+    $values = OptionValue::get(FALSE)
+      ->addWhere('option_group_id.name', '=', 'testManagedOrderOptionGroup')
+      ->execute()
+      ->indexBy('value');
+    $this->assertCount(2, $values);
+    $this->assertSame('Option Value 1', $values[1]['label']);
+    $this->assertSame($groups[0]['id'], $values[1]['option_group_id']);
+    $this->assertSame('Option Value 2', $values[2]['label']);
+    $this->assertSame($groups[0]['id'], $values[2]['option_group_id']);
+
+    $navItems = Navigation::get(FALSE)
+      ->addWhere('name', 'IN', ['Test_Order_Parent', 'Test_Order_Child'])
+      ->execute()
+      ->indexBy('name');
+    $this->assertCount(2, $navItems);
+    $this->assertSame($navItems['Test_Order_Parent']['id'], $navItems['Test_Order_Child']['parent_id']);
+
+    // Renaming a managed declaration key (without 'replaces') should delete stale record before creating/matching the new one
+    $navChild['name'] = 'testManagedOrderNavChildRenamed';
+    $navChild['params']['match'] = ['name'];
+    $this->_managedEntities = [$optionValue1, $optionValue2, $optionGroup, $navChild, $navParent];
+    CRM_Core_ManagedEntities::singleton(TRUE)->reconcile();
+
+    $renamedChild = Navigation::get(FALSE)
+      ->addSelect('id', 'parent_id', 'base_module')
+      ->addWhere('name', '=', 'Test_Order_Child')
+      ->execute()
+      ->single();
+    $this->assertSame($navItems['Test_Order_Parent']['id'], $renamedChild['parent_id']);
+    $this->assertSame('civicrm', $renamedChild['base_module']);
+
+    // Clean up all declarations regardless of order
+    $this->_managedEntities = [];
+    CRM_Core_ManagedEntities::singleton(TRUE)->reconcile();
+
+    $this->assertCount(0, OptionValue::get(FALSE)->addWhere('id', 'IN', [$values[1]['id'], $values[2]['id']])->execute());
+    $this->assertCount(0, OptionGroup::get(FALSE)->addWhere('name', '=', 'testManagedOrderOptionGroup')->execute());
+    $this->assertCount(0, Navigation::get(FALSE)->addWhere('name', 'IN', ['Test_Order_Parent', 'Test_Order_Child'])->execute());
+  }
+
+  /**
    * @throws \CRM_Core_Exception
    */
   public function testManagedNavigationWeights(): void {
@@ -914,6 +1050,176 @@ class ManagedEntityTest extends Api4TestBase implements TransactionalInterface, 
     $this->assertCount(1, $managedB);
     $this->assertEquals($entityId, $managedB[0]['entity_id']);
     $this->assertEquals($moduleB, $managedB[0]['module']);
+  }
+
+  /**
+   * Moving a managed entity to another module keeps local changes when its update policy is 'unmodified'.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testMoveModifiedManagedEntityToAnotherModule(): void {
+    $moduleA = 'unit.test.fake.extA';
+    $moduleB = 'unit.test.fake.extB';
+    $declarationA = [
+      'module' => $moduleA,
+      'name' => 'testMoveModifiedManagedEntity',
+      'entity' => 'SavedSearch',
+      'cleanup' => 'always',
+      'update' => 'unmodified',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'name' => 'TestMoveModifiedSavedSearch',
+          'label' => 'Shipped label',
+        ],
+        'match' => ['name'],
+      ],
+    ];
+    $allModules = [
+      new CRM_Core_Module($moduleA, TRUE),
+      new CRM_Core_Module($moduleB, TRUE),
+    ];
+    $this->_managedEntities = [$declarationA];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile([$moduleA, $moduleB]);
+    $entityId = SavedSearch::get(FALSE)
+      ->addWhere('name', '=', 'TestMoveModifiedSavedSearch')
+      ->execute()->single()['id'];
+
+    // A site admin edits the search
+    SavedSearch::update(FALSE)
+      ->addWhere('id', '=', $entityId)
+      ->addValue('label', 'Local label')
+      ->execute();
+
+    // Module B takes it over with a changed declaration
+    $declarationB = $declarationA;
+    $declarationB['module'] = $moduleB;
+    $declarationB['replaces'] = ['module' => $moduleA];
+    $declarationB['params']['values']['label'] = 'New shipped label';
+    $this->_managedEntities = [$declarationB];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile([$moduleA, $moduleB]);
+
+    $search = SavedSearch::get(FALSE)
+      ->addWhere('id', '=', $entityId)
+      ->addSelect('label', 'base_module', 'local_modified_date')
+      ->execute()->single();
+    $this->assertSame('Local label', $search['label']);
+    $this->assertSame($moduleB, $search['base_module']);
+    $this->assertNotNull($search['local_modified_date']);
+  }
+
+  /**
+   * An entity that has moved more than once lists each former location in 'replaces',
+   * and is taken over from whichever one the site still has. The list can include the
+   * current location (an entity moving back), which is left as it is.
+   *
+   * @dataProvider formerModules
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testMoveManagedEntityFromAnyFormerModule(string $formerModule): void {
+    $declaration = [
+      'module' => $formerModule,
+      'name' => 'testMoveManagedEntityTwice',
+      'entity' => 'SavedSearch',
+      'cleanup' => 'always',
+      'update' => 'unmodified',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'name' => 'TestMoveManagedEntityTwice',
+          'label' => 'Moved twice',
+        ],
+        'match' => ['name'],
+      ],
+    ];
+    $modules = ['unit.test.fake.extA', 'unit.test.fake.extB', 'unit.test.fake.extC'];
+    $allModules = array_map(fn($module) => new CRM_Core_Module($module, TRUE), $modules);
+    $this->_managedEntities = [$declaration];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile($modules);
+    $entityId = SavedSearch::get(FALSE)
+      ->addWhere('name', '=', 'TestMoveManagedEntityTwice')
+      ->execute()->single()['id'];
+
+    $declaration['module'] = 'unit.test.fake.extC';
+    $declaration['replaces'] = [['module' => 'unit.test.fake.extA'], ['module' => 'unit.test.fake.extB'], ['module' => 'unit.test.fake.extC']];
+    $this->_managedEntities = [$declaration];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile($modules);
+
+    $this->assertSame($entityId, SavedSearch::get(FALSE)
+      ->addWhere('name', '=', 'TestMoveManagedEntityTwice')
+      ->execute()->single()['id']);
+    $managed = Managed::get(FALSE)
+      ->addWhere('name', '=', 'testMoveManagedEntityTwice')
+      ->execute()->single();
+    $this->assertSame('unit.test.fake.extC', $managed['module']);
+    $this->assertSame($entityId, $managed['entity_id']);
+  }
+
+  public static function formerModules(): array {
+    return [
+      'first location' => ['unit.test.fake.extA'],
+      'second location' => ['unit.test.fake.extB'],
+      'already at the destination' => ['unit.test.fake.extC'],
+    ];
+  }
+
+  /**
+   * When the site has records at more than one former location, only one takes over: the one
+   * that still has its entity. Later updates then reach that entity.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testMoveManagedEntityFromSeveralFormerRecords(): void {
+    $declaration = [
+      'module' => 'unit.test.fake.extB',
+      'name' => 'testMoveFromSeveral',
+      'entity' => 'SavedSearch',
+      'cleanup' => 'always',
+      'update' => 'unmodified',
+      'params' => [
+        'version' => 4,
+        'values' => [
+          'name' => 'TestMoveFromSeveral',
+          'label' => 'First shipped',
+        ],
+        'match' => ['name'],
+      ],
+    ];
+    $modules = ['unit.test.fake.extA', 'unit.test.fake.extB', 'unit.test.fake.extC'];
+    $allModules = array_map(fn($module) => new CRM_Core_Module($module, TRUE), $modules);
+    $this->_managedEntities = [$declaration];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile($modules);
+    $entityId = SavedSearch::get(FALSE)
+      ->addWhere('name', '=', 'TestMoveFromSeveral')
+      ->execute()->single()['id'];
+    // An older record at the first location, whose entity has since been deleted
+    $deletedId = SavedSearch::create(FALSE)->addValue('name', 'TestMoveFromSeveralDeleted')->execute()->single()['id'];
+    Managed::create(FALSE)->setValues([
+      'module' => 'unit.test.fake.extA',
+      'name' => 'testMoveFromSeveral',
+      'entity_type' => 'SavedSearch',
+      'entity_id' => $deletedId,
+      'cleanup' => 'always',
+    ])->execute();
+    SavedSearch::delete(FALSE)->addWhere('id', '=', $deletedId)->execute();
+
+    $declaration['module'] = 'unit.test.fake.extC';
+    $declaration['replaces'] = [['module' => 'unit.test.fake.extA'], ['module' => 'unit.test.fake.extB']];
+    $this->_managedEntities = [$declaration];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile($modules);
+    $declaration['params']['values']['label'] = 'Second shipped';
+    $this->_managedEntities = [$declaration];
+    (new CRM_Core_ManagedEntities($allModules))->reconcile($modules);
+
+    $managed = Managed::get(FALSE)
+      ->addWhere('name', '=', 'testMoveFromSeveral')
+      ->execute()->single();
+    $this->assertSame('unit.test.fake.extC', $managed['module']);
+    $this->assertSame($entityId, $managed['entity_id']);
+    $this->assertSame('Second shipped', SavedSearch::get(FALSE)
+      ->addWhere('id', '=', $entityId)
+      ->execute()->single()['label']);
   }
 
   /**

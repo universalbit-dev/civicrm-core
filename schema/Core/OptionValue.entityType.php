@@ -13,8 +13,9 @@ return [
     'label_field' => 'label',
   ],
   'getPaths' => fn() => [
-    'update' => 'civicrm/admin/options/[option_group_id:name]?reset=1&action=update&id=[id]',
-    'delete' => 'civicrm/admin/options/[option_group_id:name]?reset=1&action=delete&id=[id]',
+    'add' => 'civicrm/admin/option/group/values/add?reset=1&gid=[option_group_id]',
+    'update' => 'civicrm/admin/option/group/values/update?reset=1&id=[id]&gid=[option_group_id]',
+    'delete' => 'civicrm/admin/option/group/values/delete?reset=1&id=[id]&gid=[option_group_id]',
   ],
   'getIndices' => fn() => [
     'index_option_group_id_value' => [
@@ -128,6 +129,7 @@ return [
       'title' => ts('Option is Default?'),
       'sql_type' => 'boolean',
       'input_type' => 'CheckBox',
+      'required' => TRUE,
       'description' => ts('Is this the default option for the group?'),
       'add' => '1.5',
       'default' => FALSE,
@@ -162,6 +164,7 @@ return [
       'title' => ts('Option is Header?'),
       'sql_type' => 'boolean',
       'input_type' => 'CheckBox',
+      'required' => TRUE,
       'description' => ts('Is this row simply a display header? Expected usage is to render these as OPTGROUP tags within a SELECT field list of options?'),
       'add' => '1.5',
       'default' => FALSE,
@@ -170,6 +173,7 @@ return [
       'title' => ts('Option Is Reserved?'),
       'sql_type' => 'boolean',
       'input_type' => 'CheckBox',
+      'required' => TRUE,
       'description' => ts('Is this a predefined system object?'),
       'add' => '1.5',
       'default' => FALSE,
@@ -178,6 +182,7 @@ return [
       'title' => ts('Option Is Active'),
       'sql_type' => 'boolean',
       'input_type' => 'CheckBox',
+      'required' => TRUE,
       'description' => ts('Is this option active?'),
       'add' => '1.5',
       'default' => TRUE,

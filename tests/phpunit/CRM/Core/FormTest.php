@@ -60,10 +60,16 @@ class CRM_Core_FormTest extends CiviUnitTestCase {
         'civicrm/tag/edit?action=add&parent_id=',
       ],
       'Location Type' => [
-        'civicrm/admin/locationType?reset=1',
+        'civicrm/admin/locationType/edit?action=add&reset=1',
+      ],
+      'Add Option Value' => [
+        'civicrm/admin/option/group/values/add?reset=1&gid=gender',
+      ],
+      'Add Option Group' => [
+        'civicrm/admin/option/group/add?reset=1',
       ],
       'Assign Account to Financial Type' => [
-        'civicrm/admin/financial/financialType/accounts?action=add&reset=1&aid=1',
+        'civicrm/admin/financial/financialType/accounts/edit?action=add&reset=1&aid=1',
       ],
       'Find Contacts' => [
         'civicrm/contact/search?reset=1',
@@ -82,6 +88,9 @@ class CRM_Core_FormTest extends CiviUnitTestCase {
       ],
       'Scheduled Jobs' => [
         'civicrm/admin/job?reset=1',
+      ],
+      'Add Participant Status' => [
+        'civicrm/admin/participant_status/edit?action=add&reset=1',
       ],
     ];
   }

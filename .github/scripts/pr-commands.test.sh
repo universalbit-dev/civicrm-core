@@ -25,6 +25,12 @@ cat > "$ROOT/bin/gh" <<'STUB'
 { printf 'gh'; printf ' %q' "$@"; echo; } >> "$GH_LOG"
 case "$1 $2" in
   "pr view") echo "Some title" ;;
+  "api graphql")
+    case "$*" in
+      *resolveReviewThread*) echo '{}' ;;
+      *--paginate*'number=42'*'endCursor: String'*) [ -n "${GH_FAIL:-}" ] && exit 1; cat "$GH_THREADS" ;;
+      *) echo "unexpected graphql call" >&2; exit 2 ;;
+    esac ;;
   "pr list") echo "" ;;
   "pr create")
     prev="" base=""
@@ -88,7 +94,7 @@ run_case() {
   export GH_TOKEN=token PR_COMMANDS_PAT=""
   export PR_NUMBER=42 REPO=civicrm/civicrm-core STATE="$state"
   export BASE_REF="$base" HEAD_REF=feat HEAD_OWNER=fork-owner HEAD_REPO=civicrm-core
-  export MERGE_COMMIT="$merge_commit" COMMENT_BODY="$comment"
+  export MERGE_COMMIT="$merge_commit" COMMENT_BODY="$comment" COMMENT_AUTHOR="${COMMENT_AUTHOR:-reviewer}"
   : > "$GITHUB_ENV"
   : > "$GH_LOG"
 
@@ -105,14 +111,14 @@ bad() {
   FAIL=$((FAIL + 1))
   echo "FAIL: $1"
   echo "  exit=$RC"
-  [ -n "$ENV_OUT" ] && echo "  github_env: $(echo "$ENV_OUT" | tr '\n' ' ')"
-  [ -n "$GH_CALLS" ] && echo "  gh: $(echo "$GH_CALLS" | tr '\n' '|')"
+  if [ -n "$ENV_OUT" ]; then echo "  github_env: $(echo "$ENV_OUT" | tr '\n' ' ')"; fi
+  if [ -n "$GH_CALLS" ]; then echo "  gh: $(echo "$GH_CALLS" | tr '\n' '|')"; fi
 }
 
 # Predicates over the globals filled by run_case.
-has_call() { echo "$GH_CALLS" | grep -q -- "$1"; }
-env_has() { echo "$ENV_OUT" | grep -q -- "$1"; }
-origin_has_branch() { echo "$ORIGIN_REFS" | grep -qx -- "$1"; }
+has_call() { grep -q -- "$1" <<< "$GH_CALLS"; }
+env_has() { grep -q -- "$1" <<< "$ENV_OUT"; }
+origin_has_branch() { grep -Fqx -- "$1" <<< "$ORIGIN_REFS"; }
 succeeded() { [ "$RC" -eq 0 ]; }
 failed() { [ "$RC" -ne 0 ]; }
 blocked_with() { failed && env_has "$1"; }
@@ -152,15 +158,40 @@ run_case OPEN master "/port rc"
 if blocked_with "RC branch" && env_has "/backport rc" && env_has "/port 6.20 force" && ! origin_has_branch "port-42-6.20"
 then ok; else bad "port rc on open master PR is blocked and explains the alternatives"; fi
 
+### The retry command for a forced RC port must also include force
+run_case OPEN master "/port rc force"
+if succeeded && origin_has_branch "port-42-6.20" &&
+  [[ "$GH_CALLS" == *"running \`/port 6.20 force\` again"* ]]
+then ok; else bad "the retry command for a forced RC port includes force"; fi
+
 ### /port to stable on an open master PR is allowed
 run_case OPEN master "/port stable"
-if succeeded && has_call "pr create --repo civicrm/civicrm-core --base 6.19" && origin_has_branch "port-42-6.19"
+if succeeded && has_call "pr create --repo civicrm/civicrm-core --base 6.19" && origin_has_branch "port-42-6.19" &&
+  [[ "$GH_CALLS" == *"running \`/port 6.19\` again"* ]]
 then ok; else bad "port stable creates the port PR and branch"; fi
 
 ### /port on a merged PR stays allowed, even to the RC
 run_case MERGED master "/port 6.20"
 if succeeded && has_call "pr create --repo civicrm/civicrm-core --base 6.20"
 then ok; else bad "port 6.20 on merged PR creates the port"; fi
+
+### /port to the current base is blocked before creating a port
+run_case OPEN 6.19 "/port 6.19"
+if blocked_with "already targets" && env_has "/port 6.19 force" && [ -z "$GH_CALLS" ] && ! origin_has_branch "port-42-6.19"
+then ok; else bad "port to the current base requires force"; fi
+
+run_case OPEN 6.20 "/port rc"
+if blocked_with "already targets" && env_has "/port 6.20 force" && [ -z "$GH_CALLS" ] && ! origin_has_branch "port-42-6.20"
+then ok; else bad "port to the current base via rc requires force"; fi
+
+run_case MERGED 6.19 "/port stable"
+if blocked_with "already targets" && env_has "/port 6.19 force" && [ -z "$GH_CALLS" ] && ! origin_has_branch "port-42-6.19"
+then ok; else bad "port to the current base on a merged PR requires force"; fi
+
+run_case OPEN 6.19 "/port stable force"
+if succeeded && has_call "pr create --repo civicrm/civicrm-core --base 6.19" && origin_has_branch "port-42-6.19" &&
+  [[ "$GH_CALLS" == *"running \`/port 6.19 force\` again"* ]]
+then ok; else bad "force allows a port to the current base"; fi
 
 ### /backport stable on an open master PR: port to stable, then retarget to the RC
 run_case OPEN master "/backport stable"
@@ -206,6 +237,37 @@ then ok; else bad "unknown command fails"; fi
 run_case OPEN master "/backport stable" conflict
 if failed && env_has "Port Failed due to Conflicts" && ! has_call "pr create"
 then ok; else bad "a conflicting port is reported, not pushed"; fi
+
+### /resolve-outdated resolves only the commenter's own unresolved, outdated threads
+# GraphQL gives app accounts without the [bot] suffix that comment events carry.
+export GH_THREADS="$ROOT/threads.json"
+thread() { printf '{"id":"%s","isResolved":%s,"isOutdated":%s,"comments":{"nodes":[{"author":{"login":"%s"}}]}}' "$@"; }
+cat > "$GH_THREADS" <<JSON
+{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+$(thread T_own false true Reviewer),
+$(thread T_active false false reviewer),
+$(thread T_done true true reviewer),
+$(thread T_other false true someone-else),
+$(thread T_bot false true review-app)
+]}}}}}
+JSON
+COMMENT_AUTHOR=reviewer run_case OPEN master "/resolve-outdated"
+if succeeded && has_call "threadId=T_own" && ! has_call "threadId=T_active" && ! has_call "threadId=T_done" && ! has_call "threadId=T_other" && ! has_call "threadId=T_bot"
+then ok; else bad "resolve-outdated resolves only the commenter's own outdated threads"; fi
+
+COMMENT_AUTHOR="review-app[bot]" run_case OPEN master "/RESOLVE-OUTDATED"
+if succeeded && has_call "threadId=T_bot" && ! has_call "threadId=T_own"
+then ok; else bad "resolve-outdated matches an app account without its [bot] suffix"; fi
+
+### /resolve-outdated also works on closed and merged PRs, whose head branch may be gone
+COMMENT_AUTHOR=reviewer run_case MERGED master "/resolve-outdated"
+if succeeded && has_call "threadId=T_own"
+then ok; else bad "resolve-outdated works on a merged PR"; fi
+
+### A failed thread lookup fails the command instead of reporting success
+GH_FAIL=1 COMMENT_AUTHOR=reviewer run_case OPEN master "/resolve-outdated"
+if failed && ! has_call "threadId="
+then ok; else bad "resolve-outdated fails when the thread lookup fails"; fi
 
 echo "----------------------------------------"
 echo "passed: $PASS, failed: $FAIL"

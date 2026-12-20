@@ -92,6 +92,7 @@ class CRM_Event_Form_Registration_Register extends CRM_Event_Form_Registration {
     $suppressPayment = $this->isSuppressPayment();
     $this->_paymentProcessors = $suppressPayment ? [] : $this->get('paymentProcessors');
     $this->assign('suppressPaymentBlock', $suppressPayment);
+    $this->assign('suppressPriceSelection', $this->isSuppressPriceSelection());
     $this->preProcessPaymentOptions();
 
     $this->_allowWaitlist = FALSE;
@@ -330,7 +331,7 @@ class CRM_Event_Form_Registration_Register extends CRM_Event_Form_Registration {
     if ($this->isPaidEvent()) {
       // build amount only when needed, skip incase of event full and waitlisting is enabled
       // and few other conditions check preProcess()
-      if (!$this->isSuppressPayment()) {
+      if (!$this->isSuppressPriceSelection()) {
         $this->buildAmount();
       }
       if (!$this->showPaymentOnConfirm) {
@@ -830,11 +831,17 @@ class CRM_Event_Form_Registration_Register extends CRM_Event_Form_Registration {
     $contactID = $form->getRegistrationContactID($fields, $isAdditional);
 
     if ($contactID) {
+      // Mirror how the participant role is chosen when the registration is saved:
+      // a submitted participant_role wins over the event's default role.
+      $participantRoleId = !empty($fields['participant_role']) && is_numeric($fields['participant_role'])
+        ? (int) $fields['participant_role']
+        : NULL;
       $errors = CRM_Event_BAO_Participant::validateExistingRegistration(
         $contactID,
         $form->_values['event']['id'],
         'public',
-        $isAdditional
+        $isAdditional,
+        $participantRoleId
       );
       $status = reset($errors);
       if (is_string($status)) {
@@ -890,11 +897,37 @@ class CRM_Event_Form_Registration_Register extends CRM_Event_Form_Registration {
       // Value set by javascript on the form.
       return TRUE;
     }
-    if ($this->getEventValue('is_pay_later') && Civi::settings()->get('allow_price_selection_during_approval_registration')) {
-      // For pay_later events, do not suppress payment (if enabled in settings)
+    return $this->isEventFull() || $this->_requireApproval;
+  }
+
+  /**
+   * Is it appropriate to suppress the price selection fields on the registration form.
+   *
+   * We hide the price fields if the event is full or payment is suppressed,
+   * except for registrations requiring approval where pay later and
+   * price selection during initial registration are enabled.
+   *
+   * @return bool
+   * @throws \CRM_Core_Exception
+   */
+  private function isSuppressPriceSelection(): bool {
+    if (!$this->getPriceSetID()) {
+      return TRUE;
+    }
+    if ($this->_allowConfirmation) {
       return FALSE;
     }
-    return $this->isEventFull() || $this->_requireApproval;
+    if ($this->isEventFull()) {
+      return TRUE;
+    }
+    if ($this->_requireApproval
+      && $this->getEventValue('is_pay_later')
+      && Civi::settings()->get('allow_price_selection_during_approval_registration')
+    ) {
+      // if enabled in settings: For pay_later events with approval, do not suppress price field selection
+      return FALSE;
+    }
+    return $this->isSuppressPayment();
   }
 
   /**

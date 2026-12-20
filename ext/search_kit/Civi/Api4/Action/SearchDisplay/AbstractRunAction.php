@@ -187,6 +187,7 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
    */
   protected function formatResult(iterable $result): array {
     $rows = [];
+    $editIdFields = $this->getInlineEditIdFields();
     foreach ($result as $index => $record) {
       $data = $columns = [];
       foreach ($this->getSelectClause() as $key => $item) {
@@ -207,9 +208,47 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
       if (isset($rowKey)) {
         $row['key'] = $rowKey;
       }
+      foreach ($editIdFields as $editIdField) {
+        $row['editIds'][$editIdField] = $record[$editIdField] ?? NULL;
+      }
       $rows[] = $row;
     }
     return $rows;
+  }
+
+  /**
+   * Fields that tell apart rows sharing a row key, so inline edit can find the edited row.
+   *
+   * The row key holds the IDs that actions use, so several rows can share it: a contact
+   * with two addresses, or a search grouped by contact and address location type. These
+   * fields are the IDs of joined records not in the row key or, in a grouped search, its
+   * other groupBy fields. Joins that can't tell rows apart are left out, as they are for
+   * actions: EXCLUDE joins, and joins whose ID would have to be aggregated.
+   *
+   * @return string[]
+   */
+  protected function getInlineEditIdFields(): array {
+    if (!array_filter($this->display['settings']['columns'] ?? [], fn($column) => !empty($column['editable']))) {
+      return [];
+    }
+    $keyFields = array_values($this->getRowKeyFields());
+    $fields = [];
+    $groupBy = $this->savedSearch['api_params']['groupBy'] ?? [];
+    if ($groupBy) {
+      foreach ($groupBy as $fieldName) {
+        $field = $this->getField($fieldName);
+        if ($field && empty($field['serialize']) && !in_array($fieldName, $keyFields, TRUE)) {
+          $fields[] = $fieldName;
+        }
+      }
+      return $fields;
+    }
+    foreach ($this->getActionableEntities() as $entity) {
+      if ($entity['isJoin'] && !in_array($entity['idField'], $keyFields, TRUE)) {
+        $fields[] = $entity['idField'];
+      }
+    }
+    return $fields;
   }
 
   /**
@@ -746,7 +785,7 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
       }
     }
     if ($useApi) {
-      $checkPermissions = !in_array($link['action'], ['view', 'preview'], TRUE);
+      $checkPermissions = $this->getCheckPermissions() && !in_array($link['action'], ['view', 'preview'], TRUE);
       if (!empty($link['prefix'])) {
         $data = \CRM_Utils_Array::filterByPrefix($data, $link['prefix']);
       }
@@ -774,14 +813,14 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
       $keys = ['task', 'text', 'title', 'icon', 'style'];
     }
     else {
+      $path = $this->replaceTokens($link['path'], $data, 'url');
+      if (!$path || ($this->getCheckPermissions() && !\CRM_Core_Permission::checkMenuItemByPath($path))) {
+        // Return null if `$link[path]` is empty, tokens do not resolve, or route is inaccessible
+        return NULL;
+      }
       $query = [];
       if (($link['csrf'] ?? NULL) === 'qfKey') {
         $query['qfKey'] = $this->getQfKey($link['path']);
-      }
-      $path = $this->replaceTokens($link['path'], $data, 'url');
-      if (!$path) {
-        // Return null if `$link[path]` is empty or if any tokens do not resolve
-        return NULL;
       }
       $link['url'] = $this->getUrl($path, $query);
       $keys = ['url', 'text', 'title', 'target', 'icon', 'style', 'autoOpen'];
@@ -821,7 +860,7 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
   /**
    * Returns an array of multiple links for use as a dropdown-select when API::getLinks returns > 1 record
    */
-  private function formatMultiLink(array $link, array $apiInfo, array $data): array {
+  private function formatMultiLink(array $link, array $apiInfo, array $data): ?array {
     $dropdown = [
       'text' => $this->replaceTokens($link['text'], $data, 'view') ?: $apiInfo[0]['text'],
       'icon' => $link['icon'] ?: $link[0]['icon'],
@@ -830,6 +869,9 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
       'children' => [],
     ];
     foreach ($apiInfo as $child) {
+      if ($this->getCheckPermissions() && !\CRM_Core_Permission::checkMenuItemByPath($child['path'] ?? '')) {
+        continue;
+      }
       $dropdown['children'][] = [
         'text' => $child['text'],
         'target' => $child['target'],
@@ -837,7 +879,7 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
         'url' => $this->getUrl($child['path']),
       ];
     }
-    return $dropdown;
+    return $dropdown['children'] ? $dropdown : NULL;
   }
 
   /**
@@ -1736,6 +1778,9 @@ abstract class AbstractRunAction extends \Civi\Api4\Generic\AbstractAction {
       foreach ($this->getRowKeyFields() as $idField) {
         $this->addSelectExpression($idField);
       }
+    }
+    foreach ($this->getInlineEditIdFields() as $idField) {
+      $this->addSelectExpression($idField);
     }
 
     // Add fields referenced via token
