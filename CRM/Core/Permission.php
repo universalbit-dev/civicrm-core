@@ -1698,14 +1698,16 @@ class CRM_Core_Permission {
       ],
     ];
 
-    //CRM-16777: Disable schedule reminder for user that have 'edit all events' and 'administer CiviCRM' permission.
+    // CRM-16777: 'edit all events' may update the reminders of events they can edit.
+    // @see CRM_Core_BAO_ActionSchedule::self_civi_api4_authorizeRecord()
     $permissions['action_schedule'] = [
       'update' => [
         [
-          'access CiviCRM',
+          'administer CiviCRM data',
           'edit all events',
         ],
       ],
+      'default' => ['administer CiviCRM data'],
     ];
 
     $permissions['pledge_payment'] = [
@@ -1756,6 +1758,48 @@ class CRM_Core_Permission {
       'default' => ['administer CiviCRM data'],
     ];
 
+    $permissions['navigation'] = [
+      'default' => ['administer CiviCRM data'],
+    ];
+
+    $permissions['contribution_page'] = [
+      'default' => ['access CiviContribute', 'administer CiviCRM data'],
+    ];
+
+    // SMS providers hold gateway credentials, so reading them is as restricted as changing them.
+    $permissions['sms_provider'] = [
+      'default' => ['administer CiviCRM system'],
+    ];
+
+    $permissions['preferences_date'] = [
+      'default' => ['administer CiviCRM data'],
+    ];
+
+    $permissions['domain'] = [
+      'default' => ['administer CiviCRM data'],
+    ];
+
+    // @see \Civi\Api4\ContactType::permissions() for 'get'
+    $permissions['contact_type'] = [
+      'default' => ['administer CiviCRM data'],
+    ];
+
+    $permissions['site_email_address'] = [
+      'default' => ['administer CiviCRM system'],
+    ];
+
+    $permissions['extension'] = [
+      'default' => ['administer CiviCRM system'],
+    ];
+
+    $permissions['site_token'] = [
+      'default' => ['edit system workflow message templates'],
+    ];
+
+    $permissions['word_replacement'] = [
+      'default' => ['administer CiviCRM data'],
+    ];
+
     // Profile permissions
     $permissions['profile'] = [
       // the profile will take care of this
@@ -1763,32 +1807,22 @@ class CRM_Core_Permission {
     ];
 
     $permissions['uf_group'] = [
-      'create' => [
-        'access CiviCRM',
-        [
-          'administer CiviCRM',
-          'manage event profiles',
-        ],
-      ],
       'get' => [
         'access CiviCRM',
       ],
-      'update' => [
+      'delete' => [
+        'administer CiviCRM data',
+      ],
+      'default' => [
         'access CiviCRM',
         [
-          'administer CiviCRM',
+          'administer CiviCRM data',
           'manage event profiles',
         ],
       ],
     ];
     $permissions['uf_field'] = $permissions['uf_join'] = $permissions['uf_group'];
-    $permissions['uf_field']['delete'] = [
-      'access CiviCRM',
-      [
-        'administer CiviCRM',
-        'manage event profiles',
-      ],
-    ];
+    $permissions['uf_field']['delete'] = $permissions['uf_group']['default'];
     // Option groups and values are data configuration. Some option groups need more:
     // @see CRM_Core_BAO_OptionValue::getWritePermissions()
     $permissions['option_value'] = [

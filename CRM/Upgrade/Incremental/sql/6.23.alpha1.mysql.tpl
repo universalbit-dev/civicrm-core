@@ -22,11 +22,6 @@ SET `permission` = 'administer CiviCRM system'
 WHERE `url` REGEXP '^civicrm/admin/options/(site_email_address|from_email_address|from_email)([?&]|$)';
 
 UPDATE `civicrm_navigation`
-SET `permission` = 'administer CiviCRM system,administer CiviCRM data',
-    `permission_operator` = 'AND'
-WHERE `url` REGEXP '^civicrm/admin/options/subtype(/edit)?([?&]|$)';
-
-UPDATE `civicrm_navigation`
 SET `permission` = 'administer CiviCRM data,administer CiviCRM system',
     `permission_operator` = 'AND'
 WHERE `url` REGEXP '^civicrm/admin/options/safe_file_extension([?&]|$)';
@@ -169,3 +164,120 @@ UPDATE `civicrm_navigation`
 SET `permission` = 'administer CiviCRM data'
 WHERE `url` = 'civicrm/admin/reltype?reset=1'
   AND `permission` = 'administer CiviCRM';
+
+-- Profiles: menu item uses the same permissions as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data,manage event profiles',
+    `permission_operator` = 'OR'
+WHERE `url` = 'civicrm/admin/uf/group?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Navigation Menu: menu item uses the same permission as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/menu?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Contribution Pages: menu items use the same permissions as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'access CiviContribute,administer CiviCRM data'
+WHERE `url` IN ('civicrm/admin/contribute?reset=1', 'civicrm/admin/contribute?reset=1&action=add', 'civicrm/admin/contribute/add?reset=1&action=add')
+  AND `permission` = 'access CiviContribute,administer CiviCRM';
+
+-- Schedule Reminders: menu item uses the same permission as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/scheduleReminders?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- System settings forms and Extensions: menu items use the same permission as the screens (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM system'
+WHERE `url` IN ('civicrm/admin/setting/component?reset=1', 'civicrm/admin/setting/debug?reset=1', 'civicrm/admin/setting/path?reset=1', 'civicrm/admin/setting/url?reset=1', 'civicrm/admin/setting/uf?reset=1', 'civicrm/admin/setting/mapping?reset=1', 'civicrm/admin/setting/misc?reset=1', 'civicrm/admin/setting/preferences/multisite?reset=1', 'civicrm/admin/setting/localization?reset=1', 'civicrm/admin/setting/date?reset=1', 'civicrm/admin/setting/smtp?reset=1', 'civicrm/admin/extensions?reset=1')
+  AND `permission` = 'administer CiviCRM';
+
+-- Let 'administer CiviCRM system' reach the system screens through their parent menus (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM,administer CiviCRM data,administer CiviCRM system,administer payment processors'
+WHERE `name` = 'Administer'
+  AND `url` IS NULL
+  AND `permission` = 'administer CiviCRM,administer CiviCRM data,administer payment processors';
+
+UPDATE `civicrm_navigation` child
+INNER JOIN `civicrm_navigation` parent ON child.`parent_id` = parent.`id`
+SET child.`permission` = IF(child.`name` = 'Localization', 'administer CiviCRM data,administer CiviCRM system', 'administer CiviCRM system,administer CiviCRM data,administer payment processors'),
+    child.`permission_operator` = 'OR'
+WHERE parent.`name` = 'Administer'
+  AND parent.`url` IS NULL
+  AND child.`url` IS NULL
+  AND (
+    (child.`name` = 'Localization' AND child.`permission` = 'administer CiviCRM data')
+    OR (child.`name` = 'System Settings' AND child.`permission` = 'administer CiviCRM,administer payment processors')
+  );
+
+-- Mailer Settings and CiviMail Component Settings: menu items use the same permissions as the screens (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'access CiviMail,administer CiviCRM system'
+WHERE `url` IN ('civicrm/admin/mail?reset=1', 'civicrm/admin/setting/preferences/mailing?reset=1')
+  AND `permission` = 'access CiviMail,administer CiviCRM';
+
+-- Display Preferences, Search Preferences and Address Settings: menu items use the same permission as the screens (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` IN ('civicrm/admin/setting/preferences/display?reset=1', 'civicrm/admin/setting/search?reset=1', 'civicrm/admin/setting/preferences/address?reset=1')
+  AND `permission` = 'administer CiviCRM';
+
+-- Date Preferences: menu item uses the same permission as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/setting/preferences/date?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Organization Address and Contact Info: menu item uses the same permission as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/domain?action=update&reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Import/Export Mappings: menu item uses the same permission as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/mapping?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Label Formats and Print Page (PDF) Formats: menu items use the same permission as the screens (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer CiviCRM data'
+WHERE `url` IN ('civicrm/admin/labelFormats?reset=1', 'civicrm/admin/pdfFormats?reset=1')
+  AND `permission` = 'administer CiviCRM';
+
+-- Component settings: menu items use the same permissions as the screens (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'access CiviContribute,administer CiviCRM data',
+    `permission_operator` = 'AND'
+WHERE `url` = 'civicrm/admin/setting/preferences/contribute?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+UPDATE `civicrm_navigation`
+SET `permission` = 'access CiviEvent,administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/setting/preferences/event?reset=1'
+  AND `permission` = 'access CiviEvent,administer CiviCRM';
+
+UPDATE `civicrm_navigation`
+SET `permission` = 'access CiviMember,administer CiviCRM data'
+WHERE `url` = 'civicrm/admin/setting/preferences/member?reset=1'
+  AND `permission` = 'access CiviMember,administer CiviCRM';
+
+-- Message Templates: every menu item uses the same permissions as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'edit message templates,edit user-driven message templates,edit system workflow message templates',
+    `permission_operator` = 'OR'
+WHERE `url` = 'civicrm/admin/messageTemplates?reset=1'
+  AND `permission` = 'administer CiviCRM';
+
+-- Manage Templates (reports): menu item uses the same permissions as the screen (where not customised).
+UPDATE `civicrm_navigation`
+SET `permission` = 'administer Reports,administer CiviCRM data',
+    `permission_operator` = 'AND'
+WHERE `url` = 'civicrm/admin/report/options/report_template?reset=1'
+  AND `permission` = 'administer Reports';

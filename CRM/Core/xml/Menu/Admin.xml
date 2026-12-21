@@ -47,26 +47,31 @@
     <path>civicrm/admin/uf/group/preview</path>
     <title>Preview</title>
     <page_callback>CRM_UF_Form_Preview</page_callback>
+    <access_arguments>administer CiviCRM data;manage event profiles</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/uf/group/field/add</path>
      <title>Add Field</title>
      <page_callback>CRM_UF_Form_Field</page_callback>
+     <access_arguments>administer CiviCRM data;manage event profiles</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/uf/group/field/update</path>
      <title>Edit Field</title>
      <page_callback>CRM_UF_Form_Field</page_callback>
+     <access_arguments>administer CiviCRM data;manage event profiles</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/uf/group/add</path>
      <title>New CiviCRM Profile</title>
      <page_callback>CRM_UF_Form_Group</page_callback>
+     <access_arguments>administer CiviCRM data;manage event profiles</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/uf/group/update</path>
      <title>Profile Settings</title>
      <page_callback>CRM_UF_Form_Group</page_callback>
+     <access_arguments>administer CiviCRM data;manage event profiles</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/activity_type</path>
@@ -86,7 +91,7 @@
      <path>civicrm/admin/options/subtype/edit</path>
      <title>Edit Contact Type</title>
      <page_callback>CRM_Admin_Form_ContactType</page_callback>
-     <access_arguments>administer CiviCRM system,administer CiviCRM data</access_arguments>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/gender</path>
@@ -156,18 +161,20 @@
      <title>Display Preferences</title>
      <page_callback>CRM_Admin_Form_Preferences_Display</page_callback>
      <adminGroup>Customize Data and Screens</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/search</path>
      <title>Search Preferences</title>
      <page_callback>CRM_Admin_Form_Setting_Search</page_callback>
      <adminGroup>Customize Data and Screens</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/date/edit</path>
      <title>Date Preferences</title>
      <page_callback>CRM_Admin_Form_PreferencesDate</page_callback>
-     <access_arguments>administer CiviCRM system,administer CiviCRM data</access_arguments>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/menu</path>
@@ -175,10 +182,12 @@
      <desc>Add or remove menu items, and modify the order of items on the navigation menu.</desc>
      <page_callback>CRM_Admin_Page_Navigation</page_callback>
      <adminGroup>Customize Data and Screens</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/menu/item</path>
      <page_callback>CRM_Admin_Form_Navigation</page_callback>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/wordreplacements</path>
@@ -195,6 +204,7 @@
      <path_arguments>action=update</path_arguments>
      <page_callback>CRM_Contact_Form_Domain</page_callback>
      <adminGroup>Communications</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <!--
@@ -258,11 +268,13 @@
      <desc>Configure label sizes and page layouts that are used when printing mailing labels.</desc>
      <page_callback>CRM_Admin_Page_LabelFormats</page_callback>
      <adminGroup>Communications</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/labelFormats/edit</path>
      <title>Label Page Formats</title>
      <page_callback>CRM_Admin_Page_LabelFormats</page_callback>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/pdfFormats</path>
@@ -270,11 +282,13 @@
      <desc>Configure PDF Page Formats that can be assigned to Message Templates when creating PDF letters.</desc>
      <page_callback>CRM_Admin_Page_PdfFormats</page_callback>
      <adminGroup>Communications</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/pdfFormats/edit</path>
      <title>Print Page (PDF) Formats</title>
      <page_callback>CRM_Admin_Page_PdfFormats</page_callback>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/communication_style</path>
@@ -313,18 +327,21 @@
      <title>Language and Region</title>
      <page_callback>CRM_Admin_Form_Setting_Localization</page_callback>
      <adminGroup>Localization</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/address</path>
      <title>Address Settings</title>
      <page_callback>CRM_Admin_Form_Preferences_Address</page_callback>
      <adminGroup>Localization</adminGroup>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/date</path>
      <title>Date and Time</title>
      <page_callback>CRM_Admin_Form_Setting_Date</page_callback>
      <adminGroup>Localization</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/languages</path>
@@ -371,6 +388,7 @@
    <desc>Enable or disable components (e.g. CiviEvent, CiviMember, etc.) for your site based on the features you need. We recommend disabling any components not being used in order to simplify the user interface. You can easily re-enable components at any time from this screen.</desc>
      <page_callback>CRM_Admin_Form_Setting_Component</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/extensions</path>
@@ -402,6 +420,7 @@
      <title>Mapping and Geocoding</title>
      <page_callback>CRM_Admin_Form_Setting_Mapping</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/misc</path>
@@ -409,24 +428,28 @@
      <desc>Enable undelete/move to trash feature, detailed change logging.</desc>
      <page_callback>CRM_Admin_Form_Setting_Miscellaneous</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/path</path>
      <title>Directories</title>
      <page_callback>CRM_Admin_Form_Setting_Path</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/url</path>
      <title>Resource URLs</title>
      <page_callback>CRM_Admin_Form_Setting_Url</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/uf</path>
      <title>CMS Database Integration</title>
      <page_callback>CRM_Admin_Form_Setting_UF</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/options/safe_file_extension</path>
@@ -482,39 +505,45 @@
      <path>civicrm/admin/mapping/edit</path>
      <title>Import/Export Mappings</title>
      <page_callback>CRM_Admin_Form_Mapping</page_callback>
-     <access_arguments>administer CiviCRM system,administer CiviCRM data</access_arguments>
+     <access_arguments>administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/debug</path>
      <title>Debugging</title>
      <page_callback>CRM_Admin_Form_Setting_Debugging</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/multisite</path>
      <title>Multi Site Settings</title>
      <page_callback>CRM_Admin_Form_Generic</page_callback>
      <adminGroup>System Settings</adminGroup>
+     <access_arguments>administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/campaign</path>
      <title>CiviCampaign Component Settings</title>
      <page_callback>CRM_Admin_Form_Generic</page_callback>
+     <access_arguments>administer CiviCampaign</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/event</path>
      <title>CiviEvent Component Settings</title>
      <page_callback>CRM_Admin_Form_Generic</page_callback>
+     <access_arguments>access CiviEvent,administer CiviCRM data</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/mailing</path>
      <title>CiviMail Component Settings</title>
      <page_callback>CRM_Admin_Form_Preferences_Mailing</page_callback>
+     <access_arguments>access CiviMail,administer CiviCRM system</access_arguments>
   </item>
   <item>
      <path>civicrm/admin/setting/preferences/member</path>
      <title>CiviMember Component Settings</title>
      <page_callback>CRM_Admin_Form_Preferences_Member</page_callback>
+     <access_arguments>access CiviMember,administer CiviCRM data</access_arguments>
   </item>
 
   <item>
@@ -627,7 +656,7 @@
      <title>Sms Providers</title>
      <desc>To configure a sms provider</desc>
      <page_callback>CRM_SMS_Form_Provider</page_callback>
-     <access_arguments>administer CiviCRM</access_arguments>
+     <access_arguments>administer CiviCRM system</access_arguments>
      <adminGroup>System Settings</adminGroup>
   </item>
   <item>
