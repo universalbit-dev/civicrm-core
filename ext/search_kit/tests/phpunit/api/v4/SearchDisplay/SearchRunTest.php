@@ -4798,7 +4798,7 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
 
     $permissionClass = \CRM_Core_Config::singleton()->userPermissionClass;
 
-    // 1. User lacks both 'access CiviCRM' (Contact view route) and 'administer CiviCRM data' (custom group route)
+    // 1. User lacks both 'access CiviCRM' (Contact view route) and the custom group route's 'administer CiviCRM data' + 'access all custom data'
     $permissionClass->permissions = ['view all contacts', 'administer search_kit'];
     $result = civicrm_api4('SearchDisplay', 'run', $params);
     $this->assertSame(['External Toolbar'], array_column($result->toolbar, 'text'));
@@ -4814,8 +4814,9 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
     $this->assertArrayNotHasKey('links', $result[0]['columns'][1]);
     $this->assertSame(['View Contact', 'External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
 
-    // 3. Granting 'administer CiviCRM data' reveals all links
+    // 3. Granting 'administer CiviCRM data' and 'access all custom data' reveals all links
     $permissionClass->permissions[] = 'administer CiviCRM data';
+    $permissionClass->permissions[] = 'access all custom data';
     $result = civicrm_api4('SearchDisplay', 'run', $params);
     $this->assertSame(['Restricted Toolbar', 'External Toolbar'], array_column($result->toolbar, 'text'));
     $this->assertCount(1, $result[0]['columns'][0]['links']);
@@ -4829,6 +4830,71 @@ class SearchRunTest extends Api4TestBase implements TransactionalInterface {
     $this->assertCount(1, $result[0]['columns'][0]['links']);
     $this->assertCount(1, $result[0]['columns'][1]['links']);
     $this->assertSame(['View Contact', 'Restricted Path', 'External Link'], array_column($result[0]['columns'][2]['links'], 'text'));
+  }
+
+  /**
+   * A subsearch column is only embedded in rows that meet its conditions;
+   * other rows show the empty_value placeholder.
+   */
+  public function testSubsearchConditions(): void {
+    $lastName = uniqid(__FUNCTION__);
+    $this->saveTestRecords('Contact', [
+      'records' => [
+        ['first_name' => 'Alive', 'last_name' => $lastName, 'is_deceased' => FALSE],
+        ['first_name' => 'Deceased', 'last_name' => $lastName, 'is_deceased' => TRUE],
+      ],
+    ]);
+
+    $params = [
+      'checkPermissions' => FALSE,
+      'return' => 'page:1',
+      'savedSearch' => [
+        'api_entity' => 'Contact',
+        'api_params' => [
+          'version' => 4,
+          'select' => ['id', 'first_name'],
+          'where' => [['last_name', '=', $lastName]],
+        ],
+      ],
+      'display' => [
+        'type' => 'table',
+        'settings' => [
+          'columns' => [
+            [
+              'type' => 'subsearch',
+              'rewrite' => 'Emails of [first_name]',
+              'empty_value' => 'No emails for [first_name]',
+              // Condition field is not part of the search's select clause
+              'conditions' => [['is_deceased', '=', FALSE]],
+              'subsearch' => [
+                'search' => 'TestSubsearch',
+                'display' => 'TestSubsearchDisplay',
+                'subsearch_mode' => 'collapsed',
+                'filters' => [['subsearch_field' => 'contact_id', 'parent_field' => 'id']],
+              ],
+            ],
+          ],
+          'sort' => [['first_name', 'ASC']],
+        ],
+      ],
+    ];
+    $result = civicrm_api4('SearchDisplay', 'run', $params);
+    $this->assertCount(2, $result);
+
+    $shown = $result[0]['columns'][0];
+    $this->assertSame('Emails of Alive', $shown['val']);
+    $this->assertSame('TestSubsearch', $shown['subsearch']['search']);
+    $this->assertSame(['contact_id' => $result[0]['data']['id']], $shown['subsearch']['filters']);
+
+    $hidden = $result[1]['columns'][0];
+    $this->assertSame('No emails for Deceased', $hidden['val']);
+    $this->assertArrayNotHasKey('subsearch', $hidden);
+
+    // Without a placeholder, the column is blank
+    unset($params['display']['settings']['columns'][0]['empty_value']);
+    $result = civicrm_api4('SearchDisplay', 'run', $params);
+    $this->assertSame('', $result[1]['columns'][0]['val']);
+    $this->assertArrayNotHasKey('subsearch', $result[1]['columns'][0]);
   }
 
 }

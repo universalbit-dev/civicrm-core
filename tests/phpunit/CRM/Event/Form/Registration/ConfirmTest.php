@@ -978,27 +978,19 @@ class CRM_Event_Form_Registration_ConfirmTest extends CiviUnitTestCase {
       'financial_type_id' => 'Event Fee',
     ];
     $event = $this->eventCreatePaid($params);
-    $priceFieldOptions = [
-      'option_label' => 'Price Field',
-      'option_value' => 100,
-      'is_required' => FALSE,
-      'html_type' => 'Text',
-    ];
-    $this->createPriceSet('event', $event['id'], $priceFieldOptions);
-
-    $priceField = $this->callAPISuccess('PriceField', 'get',
-      [
-        'label' => 'Price Field',
-      ]
-    );
+    $this->createPriceSet('price_set_test', [], ['html_type' => 'Text', 'is_required' => FALSE], [
+      1 => ['label' => 'Price Field', 'name' => 'price_field', 'amount' => 100],
+    ]);
+    $priceSetID = $this->ids['PriceSet']['price_set_test'];
+    $this->addPriceSetToEntity('civicrm_event', $event['id'], $priceSetID);
     // Create online event registration.
     $this->submitForm(
       $event['id'], [
         'first_name' => 'Bruce',
         'last_name' => 'Wayne',
         'email-Primary' => 'bruce@gotham.com',
-        'price_' . $priceField['id'] => 0,
-        'priceSetId' => $priceField['values'][$priceField['id']]['price_set_id'],
+        'price_' . $this->ids['PriceField']['price_set_test'] => 0,
+        'priceSetId' => $priceSetID,
         'payment_processor_id' => $paymentProcessorID,
         'button' => '_qf_Register_upload',
       ]
@@ -1432,6 +1424,52 @@ class CRM_Event_Form_Registration_ConfirmTest extends CiviUnitTestCase {
 
     $lineItem = $this->callAPISuccessGetSingle('LineItem', ['contribution_id' => $contribution['id']]);
     $this->assertSame('300.00', $lineItem['line_total']);
+  }
+
+  /**
+   * Test a buildForm hook can call the contribution getters on the ThankYou page.
+   *
+   * The ThankYou form uses CRM_Contribute_Form_ContributeFormTrait, whose
+   * stubs throw unless the form overrides them.
+   *
+   * @see https://lab.civicrm.org/dev/core/-/work_items/7044
+   */
+  public function testThankYouPageContributeFormTraitMethodsInBuildFormHook(): void {
+    $valuesSeenByHook = [];
+    $this->hookClass->setHook('civicrm_buildForm', function (string $formName, $form) use (&$valuesSeenByHook): void {
+      if ($form instanceof CRM_Event_Form_Registration_ThankYou) {
+        $valuesSeenByHook[] = [
+          'contribution_page_id' => $form->getContributionPageID(),
+          'contribution_page_title' => $form->getContributionPageValue('title'),
+          'contribution_recur_id' => $form->getContributionRecurID(),
+          'contribution_recur_amount' => $form->getContributionRecurValue('amount'),
+          'pledge_block_id' => $form->getPledgeBlockID(),
+          'pledge_block_max_reminders' => $form->getPledgeBlockValue('max_reminders'),
+        ];
+      }
+    });
+    $paymentProcessorID = $this->processorCreate();
+    $event = $this->eventCreatePaid(['payment_processor' => [$paymentProcessorID]]);
+
+    $this->getFormWrapper([
+      'first_name' => 'k',
+      'last_name' => 'p',
+      'email-Primary' => 'demo@example.com',
+      'price_' . $this->getPriceFieldID('PaidEvent') => $this->ids['PriceFieldValue']['PaidEvent_standard'],
+    ] + $this->getCreditCardParameters($paymentProcessorID), $event['id'])
+      ->addSubsequentForm('CRM_Event_Form_Registration_ThankYou')
+      ->processForm();
+
+    $this->assertSame([
+      [
+        'contribution_page_id' => NULL,
+        'contribution_page_title' => NULL,
+        'contribution_recur_id' => NULL,
+        'contribution_recur_amount' => NULL,
+        'pledge_block_id' => NULL,
+        'pledge_block_max_reminders' => NULL,
+      ],
+    ], $valuesSeenByHook);
   }
 
   /**

@@ -134,13 +134,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
   public $_lineItems;
 
   /**
-   * Line item
-   * @var array
-   * @todo explain why we use lineItem & lineItems
-   */
-  public $_lineItem;
-
-  /**
    * Soft credit info.
    *
    * @var array
@@ -770,15 +763,11 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     }
 
     // If contribution is a template receive date is not required and if we are in a live credit card mode
-    $receiveDateRequired = !$this->_values['is_template'] && !$this->_mode;
+    $receiveDateRequired = !$this->getContributionValue('is_template') && !$this->_mode;
     // add various dates
     $this->addField('receive_date', ['entity' => 'contribution'], $receiveDateRequired, FALSE);
     $this->addField('receipt_date', ['entity' => 'contribution'], FALSE, FALSE);
     $this->addField('cancel_date', ['entity' => 'contribution', 'label' => ts('Cancelled / Refunded Date')], FALSE, FALSE);
-
-    if ($this->_online) {
-      $this->assign('hideCalender', TRUE);
-    }
 
     $this->add('textarea', 'cancel_reason', ts('Cancellation / Refund Reason'), $attributes['cancel_reason']);
 
@@ -1216,10 +1205,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     $this->_params['amount_level'] = 0;
     $this->_params['currencyID'] = $this->_params['currency'] ?? CRM_Core_Config::singleton()->defaultCurrency;
 
-    $this->_params['pcp_display_in_roll'] = $params['pcp_display_in_roll'] ?? NULL;
-    $this->_params['pcp_roll_nickname'] = $params['pcp_roll_nickname'] ?? NULL;
-    $this->_params['pcp_personal_note'] = $params['pcp_personal_note'] ?? NULL;
-
     //Add common data to formatted params
     CRM_Contribute_Form_AdditionalInfo::postProcessCommon($params, $this->_params, $this);
 
@@ -1425,7 +1410,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
         $params, $financialType->id, $receiptDate,
         $recurringContributionID), $contributionParams
       );
-      $contributionParams['non_deductible_amount'] = $this->getNonDeductibleAmount($params, $financialType, FALSE, $form);
+      $contributionParams['non_deductible_amount'] = $this->getNonDeductibleAmount($params, $financialType, FALSE);
       $contributionParams['skipCleanMoney'] = TRUE;
       // @todo this is the wrong place for this - it should be done as close to form submission
       // as possible
@@ -1451,18 +1436,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
         CRM_Core_BAO_CustomValueTable::store($params['custom'], 'civicrm_contribution', $contribution->id);
       }
     }
-    // Save note
-    if ($contribution && !empty($params['contribution_note'])) {
-      $noteParams = [
-        'entity_table' => 'civicrm_contribution',
-        'note' => $params['contribution_note'],
-        'entity_id' => $contribution->id,
-        'contact_id' => $contribution->contact_id,
-      ];
-
-      CRM_Core_BAO_Note::add($noteParams, []);
-    }
-
     $transaction->commit();
     return $contribution;
   }
@@ -1615,22 +1588,12 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
    * @param array $params
    * @param CRM_Financial_BAO_FinancialType $financialType
    * @param bool $online
-   * @param CRM_Contribute_Form_Contribution_Confirm $form
    *
    * @return array
    */
-  private function getNonDeductibleAmount($params, $financialType, $online, $form) {
+  private function getNonDeductibleAmount($params, $financialType, $online) {
     if (isset($params['non_deductible_amount']) && (!empty($params['non_deductible_amount']))) {
       return $params['non_deductible_amount'];
-    }
-    $priceSetId = $params['priceSetId'] ?? NULL;
-    // return non-deductible amount if it is set at the price field option level
-    if ($priceSetId && !empty($form->_lineItem)) {
-      $nonDeductibleAmount = CRM_Price_BAO_PriceSet::getNonDeductibleAmountFromPriceSet($priceSetId, $form->_lineItem);
-    }
-
-    if (!empty($nonDeductibleAmount)) {
-      return $nonDeductibleAmount;
     }
     else {
       if ($financialType->is_deductible) {
@@ -2156,7 +2119,8 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
         'from_email_address' => $this->getSubmittedValue('from_email_address'),
       ];
 
-      $receiptValues += CRM_Contribute_BAO_ContributionSoft::getSoftContribution($contribution->id);
+      $valuesForForm = CRM_Contribute_Form_AbstractEditPayment::formatCreditCardDetails($receiptValues);
+      $this->assignVariables($valuesForForm, ['credit_card_exp_date', 'credit_card_type', 'credit_card_number']);
 
       if (CRM_Contribute_Form_AdditionalInfo::emailReceipt($this, $receiptValues)) {
         $this->statusMessage[] = ts('A receipt has been emailed to the contributor.');

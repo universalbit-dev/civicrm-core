@@ -25,6 +25,7 @@ use Civi\Test\FormWrapper;
  */
 class CRM_Contribute_Form_ContributionTest extends CiviUnitTestCase {
   use CRMTraits_PCP_PCPTestTrait;
+  use CRMTraits_Financial_PriceSetTrait;
   use FormTrait;
 
   protected int $financialTypeID;
@@ -849,6 +850,32 @@ class CRM_Contribute_Form_ContributionTest extends CiviUnitTestCase {
     $this->assertStringContainsString('Premium Information', $form->getFirstMailBody());
     $this->assertStringContainsString('Smurf', $form->getFirstMailBody());
     $this->assertStringContainsString('clumsy smurf', $form->getFirstMailBody());
+  }
+
+  /**
+   * Test the back office receipt lists the contribution's soft credits.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testSubmitEmailReceiptIncludesSoftCredits(): void {
+    $softCreditTypes = array_column(\Civi::entity('ContributionSoft')->getOptions('soft_credit_type_id'), 'id', 'name');
+    $this->submitContributionForm([
+      'total_amount' => 50,
+      'financial_type_id' => $this->getFinancialTypeID('Donation'),
+      'contact_id' => $this->ids['Contact'][0],
+      'payment_instrument_id' => $this->getPaymentInstrumentID('Check'),
+      'contribution_status_id' => 1,
+      'is_email_receipt' => TRUE,
+      'from_email_address' => 'test@test.com',
+      'soft_credit_contact_id' => [1 => $this->individualCreate(['first_name' => 'Soft', 'last_name' => 'Creditor'], 'soft_credit')],
+      'soft_credit_amount' => [1 => 20],
+      'soft_credit_type' => [1 => $softCreditTypes['workplace']],
+    ]);
+    $this->assertMailSentContainingStrings([
+      'Workplace Giving',
+      'Soft Creditor',
+      '$20.00',
+    ]);
   }
 
   /**
@@ -1954,14 +1981,17 @@ class CRM_Contribute_Form_ContributionTest extends CiviUnitTestCase {
    * price fields.
    */
   public function testBuildFormWithPriceSetAssignsPriceFields(): void {
-    $this->createPriceSet('contribution', NULL, [], 'test_price_set');
+    $this->createPriceSet('test_price_set', [
+      'extends:name' => ['CiviContribute'],
+      'financial_type_id:name' => 'Donation',
+    ]);
     $priceSetID = $this->ids['PriceSet']['test_price_set'];
     $this->getTestForm('CRM_Contribute_Form_Contribution', [], ['priceSetId' => $priceSetID])
       ->processForm(FormWrapper::BUILT);
     $priceSet = $this->getTemplateVariable('priceSet');
     $this->assertEquals($priceSetID, $priceSet['id']);
-    $this->assertArrayHasKey($this->ids['PriceField'][0], $priceSet['fields']);
-    $this->assertCount(2, $priceSet['fields'][$this->ids['PriceField'][0]]['options']);
+    $this->assertArrayHasKey($this->ids['PriceField']['test_price_set'], $priceSet['fields']);
+    $this->assertCount(2, $priceSet['fields'][$this->ids['PriceField']['test_price_set']]['options']);
   }
 
   /**

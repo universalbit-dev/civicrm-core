@@ -13,6 +13,8 @@ use Civi\Api4\Contribution;
 use Civi\Api4\CustomField;
 use Civi\Api4\EntityFinancialTrxn;
 use Civi\Api4\FinancialTrxn;
+use Civi\Api4\Order;
+use Civi\Api4\Payment;
 use Civi\Api4\PledgePayment;
 use Civi\Api4\Product;
 
@@ -37,6 +39,55 @@ class CRM_Contribute_BAO_ContributionTest extends CiviUnitTestCase {
       ini_set($key, $value);
     }
     parent::tearDown();
+  }
+
+  /**
+   * Test the receipt sent on completing an order lists its soft credits.
+   *
+   * The contribution is not from a contribution page, so there is no soft
+   * credit profile and the receipt lists every soft credit except personal
+   * campaign page ones.
+   *
+   * @throws \CRM_Core_Exception
+   */
+  public function testCompleteOrderReceiptIncludesSoftCredits(): void {
+    $mut = new CiviMailUtils($this, TRUE);
+    $contributionID = Order::create(FALSE)
+      ->setContributionValues([
+        'contact_id' => $this->individualCreate(),
+        'financial_type_id:name' => 'Donation',
+        'receive_date' => '2026-01-01',
+      ])
+      ->setLineItems([['line_total' => 50]])
+      ->execute()->single()['id'];
+    $this->createTestEntity('ContributionSoft', [
+      'contribution_id' => $contributionID,
+      'contact_id' => $this->individualCreate(['first_name' => 'Soft', 'last_name' => 'Creditor'], 'soft_credit'),
+      'amount' => 20,
+      'soft_credit_type_id:name' => 'workplace',
+    ]);
+    // Personal campaign page soft credits are not listed with the others.
+    $this->createTestEntity('ContributionSoft', [
+      'contribution_id' => $contributionID,
+      'contact_id' => $this->individualCreate(['first_name' => 'Campaign', 'last_name' => 'Owner'], 'pcp_owner'),
+      'amount' => 30,
+      'soft_credit_type_id:name' => 'pcp',
+      'pcp_id' => CRM_Core_DAO::createTestObject('CRM_PCP_DAO_PCP')->id,
+    ], 'pcp');
+    Payment::create(FALSE)
+      ->setNotificationForCompleteOrder(TRUE)
+      ->addValue('contribution_id', $contributionID)
+      ->addValue('total_amount', 50)
+      ->execute();
+    $mut->checkMailLog([
+      'Workplace Giving',
+      'Soft Creditor',
+      '$20.00',
+    ], [
+      'Campaign Owner',
+      '$30.00',
+    ]);
+    $mut->stop();
   }
 
   /**
@@ -736,8 +787,9 @@ WHERE eft.entity_id = %1 AND ft.to_financial_account_id <> %2";
       'financial_type_id' => CRM_Core_PseudoConstant::getKey('CRM_Price_BAO_PriceSet', 'financial_type_id', 'Event Fee'),
       'contribution_status_id' => 'Pending',
     ];
-    $priceFields = $this->createPriceSet('event', $event['id']);
-    foreach ($priceFields['values'] as $key => $priceField) {
+    $priceFieldValues = $this->createPriceSet();
+    $this->addPriceSetToEntity('civicrm_event', $event['id'], $this->ids['PriceSet']['price_set_test']);
+    foreach ($priceFieldValues as $key => $priceField) {
       $lineItems[$key] = [
         'price_field_id' => $priceField['price_field_id'],
         'price_field_value_id' => $priceField['id'],
@@ -773,9 +825,8 @@ WHERE eft.entity_id = %1 AND ft.to_financial_account_id <> %2";
       'contribution_status_id' => 'Pending',
     ];
     $membershipType = $this->membershipTypeCreate();
-    $priceFields = $this->createPriceSet('contribution_page', NULL, [], 'membership');
     $lineItems = [];
-    foreach ($priceFields['values'] as $key => $priceField) {
+    foreach ($this->createPriceSet('membership') as $key => $priceField) {
       $lineItems[$key] = [
         'price_field_id' => $priceField['price_field_id'],
         'price_field_value_id' => $priceField['id'],
