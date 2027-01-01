@@ -20,13 +20,6 @@ class api_v3_LineItemTest extends CiviUnitTestCase {
   protected $params;
 
   /**
-   * Should financials be checked after the test but before tear down.
-   *
-   * @var bool
-   */
-  protected $isValidateFinancialsOnPostAssert = TRUE;
-
-  /**
    * Prepare for test.
    *
    * @throws \CRM_Core_Exception
@@ -95,8 +88,6 @@ class api_v3_LineItemTest extends CiviUnitTestCase {
    * Test zero is valid for amount fields.
    *
    * https://github.com/civicrm/civicrm-core/pull/20342
-   *
-   * @param int $version
    *
    * @dataProvider versionThreeAndFour
    */

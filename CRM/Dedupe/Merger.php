@@ -623,8 +623,6 @@ INNER JOIN  civicrm_membership membership2 ON membership1.membership_type_id = m
    *
    * It was deprecated in code (via deprecation notices if people altered it) in Mar 2019 but in docs only in Apri 2020.
    *
-   * @param array $cidRefs
-   *
    * @throws \CRM_Core_Exception
    */
   protected static function filterRowBasedCustomDataFromCustomTables(array &$cidRefs) {
@@ -955,8 +953,6 @@ INNER JOIN  civicrm_membership membership2 ON membership1.membership_type_id = m
 
   /**
    * Delete information about merges for the given string.
-   *
-   * @param $cacheKeyString
    */
   public static function resetMergeStats($cacheKeyString) {
     CRM_Core_BAO_PrevNextCache::deleteItem(NULL, "{$cacheKeyString}_stats");
@@ -1925,9 +1921,6 @@ INNER JOIN  civicrm_membership membership2 ON membership1.membership_type_id = m
    * It's possible there may be more than one set of merge results cached, with different cache keys.
    * Once we have merged a pair these should all go (even from a different merge search) as they
    * can only be merged once.
-   *
-   * @param int $contactID1
-   * @param int $contactID2
    */
   protected static function deletePairFromPrevNextCache(int $contactID1, int $contactID2) {
     CRM_Core_DAO::executeQuery("
@@ -2443,8 +2436,6 @@ INNER JOIN  civicrm_membership membership2 ON membership1.membership_type_id = m
 
   /**
    * Release contact locks so another process can alter them if it wants.
-   *
-   * @param array $locks
    */
   protected static function releaseLocks(array $locks) {
     /** @var Civi\Core\Lock\LockInterface $lock */
@@ -2454,19 +2445,18 @@ INNER JOIN  civicrm_membership membership2 ON membership1.membership_type_id = m
   }
 
   /**
-   * @param $mainId
-   * @param $otherId
-   * @param $blockInfo
-   * @param $blockName
-   * @param array $locations
-   * @param array $rows
-   * @param array $elements
+   * @param int $mainId
+   * @param int $otherId
+   * @param array $blockInfo
+   * @param string $blockName
+   * @param array[] $locations
+   * @param array[] $rows
+   * @param array[] $elements
    * @param array $migrationInfo
-   *
-   * @return array
+   * @return array[]
    * @throws \CRM_Core_Exception
    */
-  protected static function addLocationFieldInfo($mainId, $otherId, $blockInfo, $blockName, array $locations, array $rows, array $elements, array $migrationInfo): array {
+  protected static function addLocationFieldInfo(int $mainId, int $otherId, array $blockInfo, string $blockName, array $locations, array $rows, array $elements, array $migrationInfo): array {
     // Collect existing fields from both 'main' and 'other' contacts first
     // This allows us to match up location/types when building the table rows
     $locations['main'][$blockName] = self::buildLocationBlockForContact($mainId, $blockInfo);

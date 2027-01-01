@@ -791,7 +791,6 @@ class CRM_Utils_Token {
   /**
    * Function to determine which values to retrieve to insert into tokens. The heavy resemblance between this function
    * and getTokens appears to be historical rather than intentional and should be reviewed
-   * @param $string
    * @return array
    *   fields to pass in as return properties when populating token
    */
@@ -1138,10 +1137,10 @@ class CRM_Utils_Token {
   /**
    * Formats a token list for the select2 widget
    *
-   * @param $tokens
-   * @return array
+   * @param string[] $tokens
+   * @return array{text: string, children: array{id: string, text: string}[]}[]
    */
-  public static function formatTokensForDisplay($tokens) {
+  public static function formatTokensForDisplay(array $tokens): array {
     $sorted = $output = [];
 
     // Sort in ascending order by ignoring word case
@@ -1271,6 +1270,20 @@ class CRM_Utils_Token {
           '$receipt_date' => 'contribution.receipt_date',
           '$receiptFromEmail' => 'no longer used',
           '$is_pay_later' => 'contribution.is_pay_later|bool',
+        ],
+        'contribution_recurring_notify' => [
+          '$cancelSubscriptionUrl' => 'contribution_recur.cancel_url',
+          '$updateSubscriptionBillingUrl' => 'contribution_recur.update_billing_url',
+          '$updateSubscriptionUrl' => 'contribution_recur.update_url',
+          '$recur_installments' => 'contribution_recur.installments',
+          '$recur_frequency_interval' => 'contribution_recur.frequency_interval',
+          '$recur_frequency_unit' => 'contribution_recur.frequency_unit:label',
+          '$recur_start_date' => 'contribution_recur.start_date',
+          '$recur_end_date' => 'contribution_recur.end_date',
+          '$recur_amount' => 'contribution_recur.amount',
+          '$displayName' => 'contact.display_name',
+          '$receipt_from_name' => ts('no longer available / relevant'),
+          '$receipt_from_email' => ts('no longer available / relevant'),
         ],
         'membership_offline_receipt' => [
           // receipt_text_renewal appears to be long gone.

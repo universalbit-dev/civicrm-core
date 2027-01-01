@@ -12,6 +12,14 @@ class CRM_Utils_SystemTest extends CiviUnitTestCase {
     $this->useTransaction();
   }
 
+  public function testVersion(): void {
+    $xml = simplexml_load_file(Civi::paths()->getPath('[civicrm.root]/xml/version.xml'));
+    $expected = (string) $xml->version_no;
+    $this->assertMatchesRegularExpression('/^\d+\.\d+\.(\d+|(alpha|beta)\d+)$/', $expected);
+    $this->assertSame($expected, CRM_Utils_System::version());
+    $this->assertSame($expected, Civi::version());
+  }
+
   public function testUrlQueryString(): void {
     $config = CRM_Core_Config::singleton();
     $this->assertTrue($config->userSystem instanceof CRM_Utils_System_UnitTests);
@@ -345,7 +353,6 @@ class CRM_Utils_SystemTest extends CiviUnitTestCase {
   /**
    * Implementation of a hook for civicrm_buildAsset() for testFlushCacheClearsAssetCache.
    * Awkward wording of above sentence is because phpcs is bugging me about it.
-   * @param \Civi\Core\Event\GenericHookEvent $e
    */
   public function flushCacheClearsAssetCache_buildAsset(\Civi\Core\Event\GenericHookEvent $e) {
     if ($e->asset === 'fakeFile.json') {

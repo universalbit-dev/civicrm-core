@@ -11,10 +11,6 @@ class CsvPrinter {
   public $headers;
   public $hasHeader = FALSE;
 
-  /**
-   * @param $file
-   * @param $headers
-   */
   public function __construct($file, $headers) {
     $this->file = fopen($file, "w");
     $this->headers = $headers;
@@ -33,10 +29,10 @@ class CsvPrinter {
   }
 
   /**
-   * @param $test
-   * @param $values
+   * @param string $test
+   * @param string[] $values
    */
-  public function printRow($test, $values) {
+  public function printRow(string $test, array $values): void {
     $this->printHeader();
     $row = $values;
     array_unshift($row, $test);

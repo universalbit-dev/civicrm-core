@@ -95,76 +95,68 @@ class CRM_Contribute_BAO_FinancialProcessor {
   }
 
   /**
-   * @param array $params
-   *
-   * @return array
    * @throws \CRM_Core_Exception
    */
-  public function updateFinancialRecordsOnContributionUpdate(array $params): array {
+  public function updateFinancialRecordsOnContributionUpdate(): void {
     if ($this->isUnpaidAndNotPayLater()) {
       $this->saveLineItemsWithNoFinancialTransaction();
-      return $params;
+      return;
     }
     $trxnParams = $this->getTrxnParams();
-    $params['trxnParams'] = $trxnParams;
-    $params['trxnParams']['total_amount'] = $trxnParams['total_amount'] = $params['total_amount'] = $this->getOriginalContribution()->total_amount;
-    $params['trxnParams']['fee_amount'] = $this->getOriginalContribution()->fee_amount;
-    $params['trxnParams']['net_amount'] = $this->getOriginalContribution()->net_amount;
-    $params['trxnParams']['status_id'] = $this->getOriginalContribution()->contribution_status_id;
+    $trxnParams['total_amount'] = $this->getOriginalContribution()->total_amount;
+    $trxnParams['fee_amount'] = $this->getOriginalContribution()->fee_amount;
+    $trxnParams['net_amount'] = $this->getOriginalContribution()->net_amount;
+    $trxnParams['status_id'] = $this->getOriginalContribution()->contribution_status_id;
     if (!($this->isOriginalStatusPending() && $this->isCompletedTransaction())
     ) {
-      $params['trxnParams']['payment_instrument_id'] = $this->getOriginalContribution()->payment_instrument_id;
-      $params['trxnParams']['check_number'] = $this->getOriginalContribution()->check_number;
+      $trxnParams['payment_instrument_id'] = $this->getOriginalContribution()->payment_instrument_id;
+      $trxnParams['check_number'] = $this->getOriginalContribution()->check_number;
     }
-
     //if financial account is changed
     if ($this->isFinancialAccountChanged()) {
-      $params['trxnParams']['trxn_date'] = date('YmdHis');
+      $toFinancialAccountID = $trxnParams['to_financial_account_id'];
+      $trxnParams['trxn_date'] = date('YmdHis');
       if ($this->isAccountsReceivableTransaction()) {
         $accountRelationship = $this->getUpdatedContribution()->revenue_recognition_date ? 'Deferred Revenue Account is' : 'Income Account is';
-        $params['trxnParams']['to_financial_account_id'] = CRM_Financial_BAO_FinancialAccount::getFinancialAccountForFinancialTypeByRelationship(
+        $trxnParams['to_financial_account_id'] = CRM_Financial_BAO_FinancialAccount::getFinancialAccountForFinancialTypeByRelationship(
           $this->getOriginalContribution()->financial_type_id, $accountRelationship);
       }
       else {
         $lastFinancialTrxnId = CRM_Core_BAO_FinancialTrxn::getFinancialTrxnId($this->getOriginalContribution()->id, 'DESC');
         if (!empty($lastFinancialTrxnId['financialTrxnId'])) {
-          $params['trxnParams']['to_financial_account_id'] = CRM_Core_DAO::getFieldValue('CRM_Financial_DAO_FinancialTrxn', $lastFinancialTrxnId['financialTrxnId'], 'to_financial_account_id');
+          $trxnParams['to_financial_account_id'] = CRM_Core_DAO::getFieldValue('CRM_Financial_DAO_FinancialTrxn', $lastFinancialTrxnId['financialTrxnId'], 'to_financial_account_id');
         }
       }
-      $params['skipLineItem'] = FALSE;
       // Set amounts to create a reversal transaction.
-      $reversalTrxnParams = $params['trxnParams'];
+      $reversalTrxnParams = $trxnParams;
       $reversalTrxnParams['total_amount'] = $reversalTrxnParams['net_amount'] = -$this->getOriginalContribution()->total_amount;
       $reversalTrxnParams['fee_amount'] = 0 - $this->getOriginalContribution()->fee_amount;
       $this->reversePriorFinancialTrxn($reversalTrxnParams, 'changeFinancialType');
-      // Use the current (updated) amounts for the replacement positive trxn - $reversalTrxnParams
-      // was a separate copy, so $params['trxnParams'] still holds the original contribution's amounts.
-      $params['trxnParams']['total_amount'] = $params['trxnParams']['net_amount'] = $this->getUpdatedContribution()->total_amount;
-      $params['trxnParams']['fee_amount'] = $this->getUpdatedContribution()->fee_amount;
-      $this->updateFinancialAccounts($params['trxnParams'], NULL, $this->getUpdatedFinancialAccount());
-      $params['trxnParams']['to_financial_account_id'] = $trxnParams['to_financial_account_id'];
+      // Use the current (updated) amounts for the replacement positive trxn.
+      $trxnParams['total_amount'] = $trxnParams['net_amount'] = $this->getUpdatedContribution()->total_amount;
+      $trxnParams['fee_amount'] = $this->getUpdatedContribution()->fee_amount;
+      $this->updateFinancialAccounts($trxnParams, NULL, $this->getUpdatedFinancialAccount());
+      $trxnParams['to_financial_account_id'] = $toFinancialAccountID;
     }
 
     //Update contribution status
-    $params['trxnParams']['status_id'] = $this->getUpdatedContribution()->contribution_status_id;
-    if (!isset($params['refund_trxn_id'])) {
+    $trxnParams['status_id'] = $this->getUpdatedContribution()->contribution_status_id;
+    if (!isset($this->inputValues['refund_trxn_id'])) {
       // CRM-17751 This has previously been deliberately set. No explanation as to why one variant
       // gets preference over another so I am only 'protecting' a very specific tested flow
       // and letting natural justice take care of the rest.
-      $params['trxnParams']['trxn_id'] = $this->getUpdatedContribution()->trxn_id;
+      $trxnParams['trxn_id'] = $this->getUpdatedContribution()->trxn_id;
     }
+
     if ($this->isOriginalStatusPending() && $this->isCompletedTransaction()) {
-      $this->recordPaymentFinancialTrxn($params);
+      $this->recordPaymentFinancialTrxn($trxnParams);
     }
     elseif ($this->isSupportedContributionStatusChange()
-      && !empty($params['contribution_status_id'])
       && $this->getOriginalContribution()->contribution_status_id != $this->getUpdatedContribution()->contribution_status_id
     ) {
       //Update Financial Records
-      $this->updateFinancialAccountsOnContributionStatusChange($params);
+      $this->updateFinancialAccountsOnContributionStatusChange($trxnParams);
     }
-    $trxnParams = $params['trxnParams'];
-    unset($params['trxnParams']);
 
     // change Payment Instrument for a Completed contribution
     // first handle special case when contribution is changed from Pending to Completed status when initial payment
@@ -202,12 +194,11 @@ class CRM_Contribute_BAO_FinancialProcessor {
         ], $amount, $this->getContributionID(), $this->getUpdatedContributionValue('financial_type_id'), $financialTxnID);
       }
     }
-    if (empty($params['skipLineItem'])) {
+    if ($this->isFinancialAccountChanged() || empty($this->inputValues['skipLineItem'])) {
       foreach ($this->getUpdatedLineItems() as $line) {
         CRM_Price_BAO_LineItem::create($line);
       }
     }
-    return $params;
   }
 
   /**
@@ -295,20 +286,18 @@ class CRM_Contribute_BAO_FinancialProcessor {
   }
 
   /**
-   * @param array $params
-   *
    * @throws \CRM_Core_Exception
    */
-  private function recordPaymentFinancialTrxn(array $params): void {
+  private function recordPaymentFinancialTrxn(array $trxnParams): void {
     if ($this->isRecordAccountsReceivable() && !$this->getOriginalContributionValue('is_pay_later')) {
-      $financialTrxnIDs[] = $this->recordAlwaysAccountsReceivable($params['trxnParams']);
-      $params['trxnParams']['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
+      $financialTrxnIDs[] = $this->recordAlwaysAccountsReceivable($trxnParams);
+      $trxnParams['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
     }
     if ($this->wasOriginalBalanceOwedToAccountsReceivable()) {
-      $params['trxnParams']['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
+      $trxnParams['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
     }
 
-    $financialTrxnIDs[] = $this->createFinancialTrxn($params['trxnParams']);
+    $financialTrxnIDs[] = $this->createFinancialTrxn($trxnParams);
 
     foreach ($this->getUpdatedLineItems() as $lineItemDetails) {
       $this->updateFinancialItemForLineItemToPaid($lineItemDetails['id']);
@@ -431,10 +420,6 @@ class CRM_Contribute_BAO_FinancialProcessor {
     return CRM_Financial_BAO_FinancialAccount::getSalesTaxFinancialAccount($financialTypeID);
   }
 
-  /**
-   * @param array $itemParams
-   * @param int|null $trxnID
-   */
   private function createFinancialItem(array $itemParams, ?int $trxnID): void {
     $item = CRM_Financial_BAO_FinancialItem::writeRecord($itemParams);
     if ($trxnID && $item->amount != 0) {
@@ -648,13 +633,11 @@ class CRM_Contribute_BAO_FinancialProcessor {
   /**
    * Create all financial accounts entry.
    *
-   * @param array $params
-   *   Contribution object, line item array and params for trxn.
    * @throws CRM_Core_Exception
    */
-  public function recordFinancialAccounts(array &$params): void {
+  public function recordFinancialAccounts(): void {
     if ($this->isUpdate()) {
-      $params = $this->updateFinancialRecordsOnContributionUpdate($params);
+      $this->updateFinancialRecordsOnContributionUpdate();
     }
     else {
       if ($this->isUnpaidAndNotPayLater()) {
@@ -954,30 +937,30 @@ class CRM_Contribute_BAO_FinancialProcessor {
    * bunches together some disparate processes rather than having separate appropriate
    * functions.
    *
-   * @param array $params
+   * @param array $trxnParams
+   *   Altered by reference - the account changes made here carry through to
+   *   the transactions recorded after it in updateFinancialRecordsOnContributionUpdate().
+   *   @todo stop passing $trxnParams by reference.
    */
-  private function updateFinancialAccountsOnContributionStatusChange(&$params): void {
+  private function updateFinancialAccountsOnContributionStatusChange(array &$trxnParams): void {
     $previousContributionStatus = $this->getOriginalContributionStatus();
     $currentContributionStatus = $this->getUpdatedContributionStatus();
 
     if ($this->isContributionUpdateARefund()) {
-      // @todo we should stop passing $params by reference - splitting this out would be a step towards that.
-      $params['trxnParams']['total_amount'] = -$params['total_amount'];
+      $trxnParams['total_amount'] = -$this->getOriginalContribution()->total_amount;
     }
     elseif (($previousContributionStatus === 'Pending'
         && $this->getOriginalContribution()->is_pay_later) || $previousContributionStatus === 'In Progress'
     ) {
       if ($currentContributionStatus === 'Cancelled') {
-        // @todo we should stop passing $params by reference - splitting this out would be a step towards that.
-        $params['trxnParams']['to_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
-        $params['trxnParams']['total_amount'] = -$params['total_amount'];
+        $trxnParams['to_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
+        $trxnParams['total_amount'] = -$this->getOriginalContribution()->total_amount;
       }
       else {
-        // @todo we should stop passing $params by reference - splitting this out would be a step towards that.
-        $params['trxnParams']['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
+        $trxnParams['from_financial_account_id'] = $this->getUpdatedAccountsReceivableAccount();
       }
     }
-    $this->updateFinancialAccounts($params['trxnParams'], 'changedStatus');
+    $this->updateFinancialAccounts($trxnParams, 'changedStatus');
   }
 
   /**
@@ -1275,10 +1258,6 @@ class CRM_Contribute_BAO_FinancialProcessor {
   }
 
   /**
-   * @param int|null $lineItemID
-   * @param $isTax
-   * @return array
-   *
    * @throws CRM_Core_Exception
    */
   private function getExistingFinancialItemForLine(?int $lineItemID, $isTax): array {
@@ -1313,9 +1292,6 @@ class CRM_Contribute_BAO_FinancialProcessor {
    * if it had one - regardless of $line['tax_amount'], which is always 0 here.
    * The row itself must already be saved before this runs.
    *
-   * @param array $line
-   * @param int $trxnID
-   *
    * @throws CRM_Core_Exception
    */
   private function reverseLineItem(array $line, int $trxnID): void {
@@ -1327,10 +1303,6 @@ class CRM_Contribute_BAO_FinancialProcessor {
   /**
    * Reverse a line item's financial item for a given tax-or-not slot, if a
    * previous one exists with a non-zero amount - see reverseLineItem().
-   *
-   * @param array $line
-   * @param bool $isTax
-   * @param int $trxnID
    */
   private function reverseLineItemFinancialItem(array $line, bool $isTax, int $trxnID): void {
     $previousItem = $this->getExistingFinancialItemForLine($line['id'], $isTax);
@@ -1352,10 +1324,6 @@ class CRM_Contribute_BAO_FinancialProcessor {
   }
 
   /**
-   * @param array $newLineItem
-   * @param bool $isTax
-   * @param int $trxnID
-   *
    * @throws CRM_Core_Exception
    */
   private function reverseLineFinancialItem(array $newLineItem, bool $isTax, int $trxnID): void {

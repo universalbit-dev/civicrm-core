@@ -41,12 +41,8 @@ trait CRMTraits_Profile_ProfileTrait {
 
   /**
    * Create a profile.
-   *
-   * @param $ufGroupParams
-   *
-   * @return int
    */
-  protected function createProfile($ufGroupParams) {
+  protected function createProfile(array $ufGroupParams): int {
     $profile = $this->callAPISuccess('UFGroup', 'create', array_merge([
       'group_type' => 'Contact',
       'title' => 'Back end title',

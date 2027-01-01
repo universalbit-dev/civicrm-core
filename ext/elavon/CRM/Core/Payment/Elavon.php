@@ -60,9 +60,6 @@ class CRM_Core_Payment_Elavon extends CRM_Core_Payment {
     return $this->guzzleClient ?? new \GuzzleHttp\Client();
   }
 
-  /**
-   * @param \GuzzleHttp\Client $guzzleClient
-   */
   public function setGuzzleClient(\GuzzleHttp\Client $guzzleClient) {
     $this->guzzleClient = $guzzleClient;
   }
@@ -245,11 +242,9 @@ class CRM_Core_Payment_Elavon extends CRM_Core_Payment {
   }
 
   /**
-   * @param $requestFields
-   *
-   * @return string
+   * @param array<string|null> $requestFields
    */
-  public function buildXML($requestFields) {
+  public function buildXML(array $requestFields): string {
     $xmlFieldLength['ssl_first_name'] = 15;
     // credit card name
     $xmlFieldLength['ssl_last_name'] = 15;
@@ -296,9 +291,6 @@ class CRM_Core_Payment_Elavon extends CRM_Core_Payment {
   }
 
   /**
-   * @param $value
-   * @param $fieldlength
-   *
    * @return string
    */
   public function tidyStringforXML($value, $fieldlength) {

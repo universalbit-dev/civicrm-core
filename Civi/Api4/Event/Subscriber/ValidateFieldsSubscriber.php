@@ -73,6 +73,16 @@ class ValidateFieldsSubscriber extends Generic\AbstractPrepareSubscriber {
       return FALSE;
     }
     foreach ($types as $type) {
+      // Typed array, e.g. `string[]`
+      if (str_ends_with($type, '[]')) {
+        $itemType = substr($type, 0, -2);
+        // Unlike the param itself, items are not implicitly nullable
+        $isInvalid = fn($item) => ($item === NULL && $itemType !== 'mixed') || !self::checkType($item, [$itemType]);
+        if (is_array($value) && !array_filter($value, $isInvalid)) {
+          return TRUE;
+        }
+        continue;
+      }
       switch ($type) {
         case 'array':
         case 'bool':
@@ -99,6 +109,13 @@ class ValidateFieldsSubscriber extends Generic\AbstractPrepareSubscriber {
           return TRUE;
 
         default:
+          // Quoted literal, e.g. the '*' in `bool|array|'*'`
+          if (preg_match("/^'.*'$/", $type)) {
+            if (is_string($value) && $type === "'$value'") {
+              return TRUE;
+            }
+            break;
+          }
           throw new \CRM_Core_Exception('Unknown parameter type: ' . $type);
       }
     }

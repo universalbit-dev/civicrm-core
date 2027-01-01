@@ -59,6 +59,24 @@ class CRM_Core_BAO_MessageTemplateTest extends CiviUnitTestCase {
   }
 
   /**
+   * Test the shipped greeting renders a name containing quotes.
+   */
+  public function testRenderGreetingWithQuotes(): void {
+    $contactID = $this->individualCreate([
+      'first_name' => 'Alex "Ace"',
+      'last_name' => "O'Brien",
+    ]);
+    $greeting = '{if {contact.email_greeting_display|boolean}}<p>{contact.email_greeting_display},</p>{/if}';
+    $rendered = CRM_Core_BAO_MessageTemplate::renderTemplate([
+      'workflow' => 'dummy',
+      'tokenContext' => ['contactId' => $contactID],
+      'messageTemplate' => ['msg_html' => $greeting, 'msg_text' => $greeting],
+    ]);
+    $this->assertSame('<p>Dear Alex &quot;Ace&quot;,</p>', $rendered['html']);
+    $this->assertSame('<p>Dear Alex "Ace",</p>', $rendered['text']);
+  }
+
+  /**
    * Test rendering a specific message template by its ID.
    *
    * The template is loaded purely from its ID, with no workflow. Only
@@ -1292,9 +1310,6 @@ emo
   /**
    * Render one plain-text message for one row, counting the Contact.get calls it makes.
    *
-   * @param string $text
-   * @param array $context
-   *
    * @return array
    *   The rendered text and the number of Contact.get calls.
    */
@@ -1322,8 +1337,6 @@ emo
 
   /**
    * Implement token values hook.
-   *
-   * @param array $details
    */
   public function hookTokenValues(array &$details): void {
     foreach ($details as $index => $detail) {
@@ -1362,8 +1375,6 @@ emo
 
   /**
    * Hook to advertise tokens.
-   *
-   * @param array $hookTokens
    */
   public function hookTokens(array &$hookTokens): void {
     $hookTokens['important_stuff'] = ['important_stuff.favourite_emoticon' => 'Best coolest emoticon'];
@@ -1686,8 +1697,6 @@ primary_phone:123-456
   }
 
   /**
-   * @param array $tokenData
-   *
    * @return array|int
    */
   protected function setupContactFromTokeData(array $tokenData) {

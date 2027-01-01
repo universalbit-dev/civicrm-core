@@ -311,8 +311,8 @@ class CRM_Upgrade_Incremental_Base {
     }
     foreach (array_merge($disabled, $uninstalled) as $key) {
       $info = $system->getMapper()->keyToInfo($key);
-      $path = $system->getMapper()->keyToPath($key);
-      $system->getClassLoader()->installExtension($info, dirname($path));
+      $path = $system->getMapper()->keyToBasePath($key);
+      $system->getClassLoader()->installExtension($info, $path);
     }
     return TRUE;
   }
@@ -778,9 +778,6 @@ class CRM_Upgrade_Incremental_Base {
    * The entityType.php file should be copied into CRM/Upgrade/Incremental/schema
    * and prefixed with the version-added.
    *
-   * @param $ctx
-   * @param string $fileName
-   * @return bool
    * @throws DBQueryException
    */
   public static function createEntityTable($ctx, string $fileName): bool {

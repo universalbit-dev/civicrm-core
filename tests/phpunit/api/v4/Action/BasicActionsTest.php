@@ -42,8 +42,6 @@ class BasicActionsTest extends Api4TestBase implements HookInterface, Transactio
 
   /**
    * Listens for civi.api4.entityTypes event to manually add this nonstandard entity
-   *
-   * @param \Civi\Core\Event\GenericHookEvent $e
    */
   public function on_civi_api4_entityTypes(GenericHookEvent $e): void {
     $e->entities['MockBasicEntity'] = MockBasicEntity::getInfo();
@@ -51,8 +49,6 @@ class BasicActionsTest extends Api4TestBase implements HookInterface, Transactio
 
   /**
    * Counts MockBasicEntity::getFields calls so tests can assert caching.
-   *
-   * @param \Civi\API\Event\PrepareEvent $event
    */
   public function on_civi_api_prepare(PrepareEvent $event): void {
     $request = $event->getApiRequest();
@@ -278,6 +274,17 @@ class BasicActionsTest extends Api4TestBase implements HookInterface, Transactio
     $this->assertFalse(isset($getFields['group']['options'][0]['color']));
     // Complex options should give all requested properties
     $this->assertSame('Banana', $getFields['fruit']['options'][2]['label']);
+    $this->assertSame('yellow', $getFields['fruit']['options'][2]['color']);
+
+    // Wildcard should load every property that exists in each option list
+    $getFields = MockBasicEntity::getFields()
+      ->addWhere('name', 'IN', ['identifier', 'group', 'fruit'])
+      ->setLoadOptions('*')
+      ->execute()->indexBy('name');
+
+    $this->assertFalse($getFields['identifier']['options']);
+    $this->assertSame(['id' => 'one', 'name' => 'one', 'label' => 'First'], $getFields['group']['options'][0]);
+    $this->assertEqualsCanonicalizing(['id', 'name', 'label', 'color'], array_keys($getFields['fruit']['options'][2]));
     $this->assertSame('yellow', $getFields['fruit']['options'][2]['color']);
   }
 

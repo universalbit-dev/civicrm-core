@@ -1208,18 +1208,12 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     //Add common data to formatted params
     CRM_Contribute_Form_AdditionalInfo::postProcessCommon($params, $this->_params, $this);
 
-    if (empty($this->_params['invoice_id'])) {
-      $this->_params['invoiceID'] = $this->getInvoiceID();
-    }
-    else {
-      $this->_params['invoiceID'] = $this->_params['invoice_id'];
-    }
-
     // At this point we've created a contact and stored its address etc
     // all the payment processors expect the name and address to be in the
     // so we copy stuff over to first_name etc.
     $paymentParams = $this->prepareParamsForPaymentProcessor($this->_params);
     $paymentParams['contactID'] = $contactID;
+    $paymentParams['invoiceID'] = $this->getInvoiceID();
 
     $financialType = new CRM_Financial_DAO_FinancialType();
     $financialType->id = $params['financial_type_id'];
@@ -1243,11 +1237,6 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
 
     $this->set('params', $this->_params);
 
-    // Result has all the stuff we need
-    // lets archive it to a financial transaction
-    if ($financialType->is_deductible) {
-      $this->set('is_deductible', TRUE);
-    }
     $contributionParams = [
       'id' => $this->getContributionID(),
       'contact_id' => $this->getContactID(),
@@ -1294,6 +1283,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
         if ($result['payment_status_id'] == $completeStatusId) {
           try {
             civicrm_api3('contribution', 'completetransaction', [
+              '_suppress_deprecation' => TRUE,
               'id' => $contribution->id,
               'trxn_id' => $result['trxn_id'],
               'payment_processor_id' => $this->_paymentProcessor['id'],
@@ -1410,7 +1400,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
         $params, $financialType->id, $receiptDate,
         $recurringContributionID), $contributionParams
       );
-      $contributionParams['non_deductible_amount'] = $this->getNonDeductibleAmount($params, $financialType, FALSE);
+      $contributionParams['non_deductible_amount'] = $this->getNonDeductibleAmount($params, FALSE);
       $contributionParams['skipCleanMoney'] = TRUE;
       // @todo this is the wrong place for this - it should be done as close to form submission
       // as possible
@@ -1420,7 +1410,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     }
 
     // process soft credit / pcp params first
-    $this->formatSoftCreditParams($params, $form);
+    $this->formatSoftCreditParams($params);
 
     //CRM-13981, processing honor contact into soft-credit contribution
     CRM_Contribute_BAO_ContributionSoft::processSoftContribution($params, $contribution);
@@ -1445,10 +1435,8 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
    * Previously shared function - probably can be largely cleaned up / removed.
    *
    * @param array $params
-   * @param object $form
-   *   Form object.
    */
-  private function formatSoftCreditParams(&$params, &$form) {
+  private function formatSoftCreditParams(&$params) {
     $pcp = $softParams = $softIDs = [];
     if (!empty($params['pcp_made_through_id'])) {
       $fields = [
@@ -1462,53 +1450,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       }
     }
 
-    if (!empty($form->_values['honoree_profile_id']) && !empty($params['soft_credit_type_id'])) {
-      $honorId = NULL;
-
-      // @todo fix use of deprecated function.
-      $contributionSoftParams['soft_credit_type_id'] = CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionSoft', 'soft_credit_type_id', 'pcp');
-      //check if there is any duplicate contact
-      // honoree should never be the donor
-      $exceptKeys = [
-        'contactID' => 0,
-        'onbehalf_contact_id' => 0,
-      ];
-      $except = array_values(array_intersect_key($params, $exceptKeys));
-      $ids = CRM_Contact_BAO_Contact::getDuplicateContacts(
-        $params['honor'],
-        CRM_Core_BAO_UFGroup::getContactType($form->_values['honoree_profile_id']),
-        'Unsupervised',
-        $except,
-        FALSE
-      );
-      if (count($ids)) {
-        $honorId = $ids[0] ?? NULL;
-      }
-
-      $null = [];
-      $honorId = CRM_Contact_BAO_Contact::createProfileContact(
-        $params['honor'], $null,
-        $honorId, NULL,
-        $form->_values['honoree_profile_id']
-      );
-      $softParams[] = [
-        'contact_id' => $honorId,
-        'soft_credit_type_id' => $params['soft_credit_type_id'],
-      ];
-
-      if (!empty($form->_values['is_email_receipt'])) {
-        $form->_values['honor'] = [
-          'soft_credit_type' => CRM_Utils_Array::value(
-            $params['soft_credit_type_id'],
-            CRM_Core_OptionGroup::values("soft_credit_type")
-          ),
-          'honor_id' => $honorId,
-          'honor_profile_id' => $form->_values['honoree_profile_id'],
-          'honor_profile_values' => $params['honor'],
-        ];
-      }
-    }
-    elseif (!empty($params['soft_credit_contact_id'])) {
+    if (!empty($params['soft_credit_contact_id'])) {
       //build soft credit params
       foreach ($params['soft_credit_contact_id'] as $key => $val) {
         if ($val && $params['soft_credit_amount'][$key]) {
@@ -1586,17 +1528,16 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
    * it.
    *
    * @param array $params
-   * @param CRM_Financial_BAO_FinancialType $financialType
    * @param bool $online
    *
    * @return array
    */
-  private function getNonDeductibleAmount($params, $financialType, $online) {
+  private function getNonDeductibleAmount($params, $online) {
     if (isset($params['non_deductible_amount']) && (!empty($params['non_deductible_amount']))) {
       return $params['non_deductible_amount'];
     }
     else {
-      if ($financialType->is_deductible) {
+      if ($this->isDeductible()) {
         if ($online && isset($params['selectProduct'])) {
           $selectProduct = $params['selectProduct'] ?? NULL;
         }
@@ -1656,12 +1597,12 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     if (!empty($params['receive_date'])) {
       $recurParams['start_date'] = date('YmdHis', strtotime($params['receive_date']));
     }
-    $recurParams['invoice_id'] = $params['invoiceID'] ?? NULL;
+    $recurParams['invoice_id'] = $this->getInvoiceID();
     $recurParams['contribution_status_id'] = CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionRecur', 'contribution_status_id', 'Pending');
     $recurParams['payment_processor_id'] = $params['payment_processor_id'] ?? NULL;
     $recurParams['is_email_receipt'] = (bool) ($params['is_email_receipt'] ?? FALSE);
     // We set trxn_id=invoiceID specifically for paypal IPN. It is reset this when paypal sends us the real trxn id, CRM-2991
-    $recurParams['processor_id'] = $recurParams['trxn_id'] = ($params['trxn_id'] ?? $params['invoiceID']);
+    $recurParams['processor_id'] = $recurParams['trxn_id'] = ($params['trxn_id'] ?? $this->getInvoiceID());
 
     $recurParams['campaign_id'] = $this->getSubmittedValue('campaign_id');
     $recurring = CRM_Contribute_BAO_ContributionRecur::add($recurParams);
@@ -1690,7 +1631,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       'receive_date' => !empty($params['receive_date']) ? CRM_Utils_Date::processDate($params['receive_date']) : date('YmdHis'),
       'tax_amount' => $params['tax_amount'] ?? NULL,
       'amount_level' => $params['amount_level'] ?? NULL,
-      'invoice_id' => $params['invoiceID'],
+      'invoice_id' => $this->getInvoiceID(),
       'currency' => $params['currencyID'],
       'is_pay_later' => $params['is_pay_later'] ?? 0,
       'cancel_reason' => $this->getSubmittedValue('cancel_reason'),
@@ -1973,7 +1914,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       ];
 
       //format soft-credit/pcp param first
-      $this->formatSoftCreditParams($submittedValues, $this);
+      $this->formatSoftCreditParams($submittedValues);
       $params = array_merge($params, $submittedValues);
 
       $fields = [
@@ -2112,22 +2053,48 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
     //send receipt mail.
     //FIXME: 'payment.create' could send a receipt.
     if ($contribution->id && $this->getSubmittedValue('is_email_receipt')) {
-      $receiptValues = $this->getSubmittedValues() + [
-        'trxn_id' => $result['trxn_id'] ?? NULL,
-        'contact_id' => $this->getContactID(),
-        'contribution_id' => $contribution->id,
-        'from_email_address' => $this->getSubmittedValue('from_email_address'),
-      ];
-
-      $valuesForForm = CRM_Contribute_Form_AbstractEditPayment::formatCreditCardDetails($receiptValues);
-      $this->assignVariables($valuesForForm, ['credit_card_exp_date', 'credit_card_type', 'credit_card_number']);
-
-      if (CRM_Contribute_Form_AdditionalInfo::emailReceipt($this, $receiptValues)) {
-        $this->statusMessage[] = ts('A receipt has been emailed to the contributor.');
-      }
+      $this->emailReceipt($contribution->id);
     }
 
     return $contribution;
+  }
+
+  /**
+   * Send email receipt.
+   *
+   * @internal
+   *
+   * @param int $contributionID
+   *
+   * @throws \CRM_Core_Exception
+   */
+  private function emailReceipt(int $contributionID): void {
+    [$contributorDisplayName, $contributorEmail] = CRM_Contact_BAO_Contact_Location::getEmailDetails($this->getContactID());
+
+    // @todo - use tokens instead.
+    $this->assign('credit_card_number', $this->getMungedPanTruncation());
+    $this->assign('credit_card_exp_date', $this->getCreditCardExpiryDate());
+    $this->assign('credit_card_type', $this->getCreditCardType());
+
+    [$sendReceipt] = CRM_Core_BAO_MessageTemplate::sendTemplate(
+      [
+        'workflow' => 'contribution_offline_receipt',
+        'from' => $this->getSubmittedValue('from_email_address'),
+        'toName' => $contributorDisplayName,
+        'toEmail' => $contributorEmail,
+        'isTest' => $this->isTest(),
+        'PDFFilename' => ts('receipt') . '.pdf',
+        'modelProps' => [
+          'contributionID' => $contributionID,
+          'contactID' => $this->getContactID(),
+        ],
+        'isEmailPdf' => Civi::settings()->get('invoice_is_email_pdf'),
+      ]
+    );
+
+    if ($sendReceipt) {
+      $this->statusMessage[] = ts('A receipt has been emailed to the contributor.');
+    }
   }
 
   /**
@@ -2136,10 +2103,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
    * @see https://issues.civicrm.org/jira/browse/CRM-11956
    * if non_deductible_amount exists i.e. Additional Details field set was opened [and staff typed something] -
    * if non_deductible_amount does NOT exist - then calculate it depending on:
-   * $financialType->is_deductible and whether there is a product (premium).
-   *
-   * @param $params
-   * @param $formValues
+   * whether the financial type is deductible and whether there is a product (premium).
    *
    * @return array
    */
@@ -2157,11 +2121,7 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       }
     }
 
-    $financialType = new CRM_Financial_DAO_FinancialType();
-    $financialType->id = $params['financial_type_id'];
-    $financialType->find(TRUE);
-
-    if ($financialType->is_deductible) {
+    if ($this->isDeductible()) {
 
       if (isset($formValues['product_name'][0])) {
         $selectProduct = $formValues['product_name'][0];
@@ -2209,11 +2169,8 @@ class CRM_Contribute_Form_Contribution extends CRM_Contribute_Form_AbstractEditP
       if (!empty($this->_submitValues['financial_type_id'])) {
         return (int) $this->_submitValues['financial_type_id'];
       }
-      // @todo - remove this - it might be a round about way of
-      // looking up a template contribution value - but if so
-      // we should make that explicit.
-      if (!empty($this->_values['financial_type_id'])) {
-        return $this->_values['financial_type_id'];
+      if ($this->getContributionID()) {
+        return (int) $this->getContributionValue('financial_type_id');
       }
     }
     if (!$this->getSubmittedValue('price_set_id')) {
@@ -2692,6 +2649,15 @@ WHERE  contribution_id = {$id}
       }
     }
     return $source;
+  }
+
+  /**
+   * @return bool
+   */
+  private function isDeductible(): bool {
+    return FinancialType::get(FALSE)
+      ->addWhere('id', '=', $this->getFinancialTypeID())
+      ->execute()->single()['is_deductible'];
   }
 
 }

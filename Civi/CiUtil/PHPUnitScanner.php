@@ -9,7 +9,6 @@ use Symfony\Component\Finder\Finder;
 class PHPUnitScanner {
 
   /**
-   * @param $path
    * @return array <string> class names
    */
   public static function _findTestClasses($path) {
@@ -28,11 +27,11 @@ class PHPUnitScanner {
   }
 
   /**
-   * @param $paths
-   * @return array (string $file => string $class)
+   * @param string[] $paths
+   * @return string[] (string $file => string $class)
    * @throws \Exception
    */
-  public static function findTestClasses($paths) {
+  public static function findTestClasses(array $paths): array {
     $testClasses = [];
     $finder = new Finder();
 

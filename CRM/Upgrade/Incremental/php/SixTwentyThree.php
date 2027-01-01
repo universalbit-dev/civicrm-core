@@ -124,9 +124,22 @@ class CRM_Upgrade_Incremental_php_SixTwentyThree extends CRM_Upgrade_Incremental
         'label' => ts('Enabled'),
       ],
     ]);
+    $this->addTask('Default FinancialTrxn.trxn_date to the current time', 'alterSchemaField', 'FinancialTrxn', 'trxn_date', [
+      'title' => ts('Financial Transaction Date'),
+      'sql_type' => 'datetime',
+      'input_type' => 'Select Date',
+      'description' => ts('date transaction occurred'),
+      'add' => '1.3',
+      'default' => 'CURRENT_TIMESTAMP',
+      'input_attrs' => [
+        'format_type' => 'activityDateTime',
+      ],
+    ]);
     // The SMS Providers screen moved to the new civi_sms extension; enable it so existing sites keep it.
     $this->addExtensionTask('Enable CiviSMS extension', ['civi_sms']);
     $this->addTask('Keep "member_use_civicrm_membership_payment_table" enabled on existing sites', 'keepMembershipPaymentTableEnabled');
+    $this->addTask('Make "search_mysql_fts" a global setting', 'consolidateFullTextSearchSetting');
+    $this->addTask('Replace Smarty variables with contribution_recur tokens in the recurring notification template', 'replaceRecurringNotifyVariables');
   }
 
   public static function deleteNavigationSettingValues(): bool {
@@ -163,6 +176,70 @@ class CRM_Upgrade_Incremental_php_SixTwentyThree extends CRM_Upgrade_Incremental
       if (!$settings->hasExplicit('member_use_civicrm_membership_payment_table')) {
         $settings->set('member_use_civicrm_membership_payment_table', TRUE);
       }
+    }
+    return TRUE;
+  }
+
+  /**
+   * Replace the per-domain values of "search_mysql_fts" with one global value, and sync the indices with it.
+   *
+   * If any domain has turned it off then it is turned off everywhere, because the indices were dropped at that point.
+   *
+   * @internal
+   * @return bool
+   */
+  public static function consolidateFullTextSearchSetting(): bool {
+    $values = CRM_Core_DAO::executeQuery("SELECT id, value FROM civicrm_setting WHERE name = 'search_mysql_fts' AND value IS NOT NULL")
+      ->fetchMap('id', 'value');
+    CRM_Core_DAO::executeQuery("DELETE FROM civicrm_setting WHERE name = 'search_mysql_fts'");
+
+    if ($values) {
+      $isActive = !in_array(FALSE, array_map(fn($value) => (bool) CRM_Utils_String::unserialize($value), $values), TRUE);
+      CRM_Core_DAO::executeQuery("INSERT INTO civicrm_setting (name, value, domain_id, is_domain) VALUES ('search_mysql_fts', %1, NULL, 0)", [
+        1 => [serialize($isActive), 'String'],
+      ]);
+    }
+
+    \Civi\Core\Container::getBootService('settings_manager')->flush();
+    \Civi\Schema\FullTextSearch::createOrDrop();
+    return TRUE;
+  }
+
+  /**
+   * Replace the recurring notification's Smarty variables with contribution_recur tokens.
+   *
+   * @internal
+   * @return bool
+   */
+  public static function replaceRecurringNotifyVariables(): bool {
+    $messageTemplates = new CRM_Upgrade_Incremental_MessageTemplates('6.23.alpha1');
+    $swaps = [
+      'ts 1=$recur_frequency_interval 2=$recur_frequency_unit 3=$recur_installments' => "ts 1=\\'{contribution_recur.frequency_interval}\\' 2=\\'{contribution_recur.frequency_unit:label}\\' 3=\\'{contribution_recur.installments}\\'",
+      'ts 1=$recur_frequency_interval 2=$recur_frequency_unit' => "ts 1=\\'{contribution_recur.frequency_interval}\\' 2=\\'{contribution_recur.frequency_unit:label}\\'",
+      'if $recur_installments ' => 'if {contribution_recur.installments|boolean}',
+      '$recur_start_date|crmDate' => 'contribution_recur.start_date',
+      '$recur_end_date|crmDate' => 'contribution_recur.end_date',
+      '$recur_amount|crmMoney' => 'contribution_recur.amount',
+      '$displayName' => 'contact.display_name',
+    ];
+    $variableTokens = [
+      '$cancelSubscriptionUrl' => '{contribution_recur.cancel_url}',
+      '$updateSubscriptionBillingUrl' => '{contribution_recur.update_billing_url}',
+      '$updateSubscriptionUrl' => '{contribution_recur.update_url}',
+      '$recur_installments' => '{contribution_recur.installments}',
+      '$recur_frequency_interval' => '{contribution_recur.frequency_interval}',
+      '$recur_frequency_unit' => '{contribution_recur.frequency_unit:label}',
+      '$recur_start_date' => '{contribution_recur.start_date}',
+      '$recur_end_date' => '{contribution_recur.end_date}',
+      '$recur_amount' => '{contribution_recur.amount}',
+    ];
+    foreach ($variableTokens as $variable => $token) {
+      $swaps['if ' . $variable] = 'if ' . substr($token, 0, -1) . '|boolean}';
+      $swaps['ts 1=' . $variable] = "ts 1=\\'" . $token . "\\'";
+      $swaps[$variable] = trim($token, '{}');
+    }
+    foreach ($swaps as $old => $new) {
+      $messageTemplates->replaceTokenInTemplate('contribution_recurring_notify', $old, $new);
     }
     return TRUE;
   }

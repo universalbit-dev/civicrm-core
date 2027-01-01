@@ -540,9 +540,6 @@ trait CRM_Contact_Form_Task_PDFTrait {
     return [$formValues, $html_message];
   }
 
-  /**
-   * @param $message
-   */
   public function formatMessage(&$message) {
     $newLineOperators = [
       'p' => [
@@ -598,7 +595,7 @@ trait CRM_Contact_Form_Task_PDFTrait {
         'icon' => 'fa-download',
       ];
       $buttons[] = [
-        'type' => 'submit',
+        'type' => 'upload',
         'name' => ts('Preview'),
         'subName' => 'preview',
         'icon' => 'fa-search',

@@ -117,17 +117,12 @@ class CRM_Core_Payment_PayPalProIPN {
     return $this->contributionID;
   }
 
-  /**
-   * @param int|null $contributionRecurID
-   */
   public function setContributionRecurID(?int $contributionRecurID): void {
     $this->contributionRecurID = $contributionRecurID;
   }
 
   /**
    * Set contribution ID.
-   *
-   * @param int $contributionID
    */
   public function setContributionID(int $contributionID): void {
     $this->contributionID = $contributionID;
@@ -346,8 +341,7 @@ class CRM_Core_Payment_PayPalProIPN {
           //send recurring Notification email for user
           CRM_Contribute_BAO_ContributionPage::recurringNotify(
             $this->getContributionID(),
-            CRM_Core_Payment::RECURRING_PAYMENT_END,
-            $recur
+            CRM_Contribute_WorkflowMessage_RecurringNotify::END
           );
         }
         break;
@@ -689,8 +683,7 @@ class CRM_Core_Payment_PayPalProIPN {
     //send recurring Notification email for user
     CRM_Contribute_BAO_ContributionPage::recurringNotify(
       $this->getContributionID(),
-      CRM_Core_Payment::RECURRING_PAYMENT_START,
-      $recur
+      CRM_Contribute_WorkflowMessage_RecurringNotify::START
     );
   }
 

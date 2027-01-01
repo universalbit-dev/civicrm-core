@@ -555,7 +555,6 @@ class CRM_Contact_BAO_Relationship extends CRM_Contact_DAO_Relationship {
 
   /**
    * Callback for hook_civicrm_pre().
-   * @param \Civi\Core\Event\PreEvent $event
    * @throws CRM_Core_Exception
    */
   #[CiviEventListener(event: 'hook_civicrm_pre::{self}')]
@@ -567,7 +566,6 @@ class CRM_Contact_BAO_Relationship extends CRM_Contact_DAO_Relationship {
 
   /**
    * Callback for hook_civicrm_post().
-   * @param \Civi\Core\Event\PostEvent $event
    * @throws CRM_Core_Exception
    */
   #[CiviEventListener(event: 'hook_civicrm_post::{self}')]
@@ -1532,7 +1530,7 @@ LEFT JOIN  civicrm_country ON (civicrm_address.country_id = civicrm_country.id)
             ) && !empty($values[$mainRelatedContactId]['memberships'][$membershipValues['owner_membership_id']])) {
             $membershipValues['status_id'] = CRM_Core_DAO::getFieldValue('CRM_Member_DAO_MembershipStatus', 'Expired', 'id', 'label');
             $type = CRM_Core_DAO::getFieldValue('CRM_Member_DAO_MembershipType', $membershipValues['membership_type_id'], 'name', 'id');
-            CRM_Member_BAO_Membership::writeRecord($membershipValues + ['skipRecentView' => TRUE, 'skipLineItem' => TRUE, 'skipRelatedMemberships' => TRUE]);
+            CRM_Member_BAO_Membership::writeRecord($membershipValues + ['skipRecentView' => TRUE, 'skipRelatedMemberships' => TRUE]);
             CRM_Core_Session::setStatus(ts("Inherited membership %1 status was changed to Expired due to the change in relationship type.", [1 => $type]), ts('Record Updated'), 'alert');
           }
         }
@@ -2215,12 +2213,6 @@ SELECT count(*)
   }
 
   /**
-   * @param array $params
-   * @param \CRM_Contact_DAO_Relationship $relationship
-   * @param int $action
-   * @param array $ids
-   * @param bool $active
-   *
    * @throws \CRM_Core_Exception
    * @throws \Civi\API\Exception\UnauthorizedException
    */

@@ -1634,9 +1634,6 @@ class CRM_Contact_BAO_ContactTest extends CiviUnitTestCase {
    *
    * @dataProvider longUnicodeIndividualNames
    *
-   * @param array $input
-   * @param array $expected
-   *
    * @throws \CRM_Core_Exception
    */
   public function testLongUnicodeIndividualName(array $input, array $expected): void {
@@ -1721,9 +1718,6 @@ class CRM_Contact_BAO_ContactTest extends CiviUnitTestCase {
    *
    * @dataProvider longUnicodeOrgNames
    *
-   * @param string $input
-   * @param string $expected
-   *
    * @throws \CRM_Core_Exception
    */
   public function testLongUnicodeOrgName(string $input, string $expected): void {
@@ -1764,6 +1758,25 @@ class CRM_Contact_BAO_ContactTest extends CiviUnitTestCase {
   }
 
   /**
+   * A custom greeting that is not valid Smarty is saved with tokens rendered.
+   */
+  public function testCustomGreetingWithInvalidSmarty(): void {
+    $contact = $this->createTestEntity('Contact', [
+      'contact_type' => 'Individual',
+      'first_name' => 'Anthony',
+      'last_name' => 'Smith',
+      'addressee_custom' => 'The {contact.last_name} family {',
+      'email_greeting_custom' => 'Dear {contact.first_name}',
+    ]);
+    $savedContact = Contact::get(FALSE)
+      ->addWhere('id', '=', $contact['id'])
+      ->addSelect('addressee_display', 'email_greeting_display')
+      ->execute()->single();
+    $this->assertSame('The Smith family {', $savedContact['addressee_display']);
+    $this->assertSame('Dear Anthony', $savedContact['email_greeting_display']);
+  }
+
+  /**
    * Show age of contact on Deceased date
    */
   public function testAgeOfDeceasedContact(): void {
@@ -1799,10 +1812,6 @@ class CRM_Contact_BAO_ContactTest extends CiviUnitTestCase {
 
   /**
    * Hook for invalidateChecksum.
-   *
-   * @param int $contactID
-   * @param string $inputCheck
-   * @param bool $invalid
    */
   public function hookForInvalidateChecksum(int $contactID, string $inputCheck, bool &$invalid): void {
     // invalidate all checksums

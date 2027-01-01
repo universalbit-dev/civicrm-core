@@ -250,8 +250,6 @@ INNER JOIN civicrm_mailing_job mj ON mj.mailing_id = m.id AND mj.id = %1";
   }
 
   /**
-   * @param $phone
-   *
    * @return mixed|string
    */
   public function stripPhone($phone): string {
@@ -378,11 +376,9 @@ INNER JOIN civicrm_mailing_job mj ON mj.mailing_id = m.id AND mj.id = %1";
   }
 
   /**
-   * @param $values
-   *
-   * @return string
+   * @param string[] $values
    */
-  public function urlEncode($values) {
+  public function urlEncode(array $values): string {
     $uri = '';
     foreach ($values as $key => $value) {
       $value = urlencode($value);

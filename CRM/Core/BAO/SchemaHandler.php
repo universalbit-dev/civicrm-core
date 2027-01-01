@@ -297,7 +297,6 @@ ALTER TABLE {$tableName}
   /**
    * Drop a table if it exists.
    *
-   * @param string $tableName
    * @throws \Civi\Core\Exception\DBQueryException
    */
   public static function dropTable(string $tableName): void {
@@ -581,9 +580,6 @@ MODIFY      {$columnName} varchar( $length )
   /**
    * Check if a foreign key Exists
    *
-   * @param string $table_name
-   * @param string $constraint_name
-   *
    * @return bool TRUE if FK is found
    */
   public static function checkFKExists(string $table_name, string $constraint_name): bool {
@@ -799,8 +795,6 @@ MODIFY      {$columnName} varchar( $length )
   /**
    * Turns tableName + columnName into a safe & predictable index name
    *
-   * @param $tableName
-   * @param $columnName
    * @return string
    */
   public static function getIndexName($tableName, $columnName) {
@@ -996,8 +990,6 @@ MODIFY      {$columnName} varchar( $length )
    *
    * @see self::getRowCountForTables
    *
-   * @param string $tableName
-   *
    * @return int
    *   The approximate number of rows in the table. This is also 0 if the table does not exist.
    */
@@ -1032,7 +1024,6 @@ MODIFY      {$columnName} varchar( $length )
   }
 
   /**
-   * @param string $table
    * @return string|null
    *   Ex: 'BASE TABLE' or 'VIEW'
    */

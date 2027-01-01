@@ -684,8 +684,6 @@ class CRM_Utils_Rule {
    * and also discussion over in guzzle land
    * https://github.com/guzzle/guzzle/pull/2454
    *
-   * @param string $string
-   *
    * @return string|false
    */
   private static function idnToAsci(string $string) {
@@ -792,9 +790,6 @@ class CRM_Utils_Rule {
   }
 
   /**
-   * @param $value
-   * @param $options
-   *
    * @return bool
    */
   public static function optionExists($value, $options) {

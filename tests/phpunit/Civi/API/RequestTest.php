@@ -31,8 +31,6 @@ class RequestTest extends \CiviUnitTestCase {
 
   /**
    * @dataProvider validEntityActionPairs
-   * @param $input
-   * @param $expected
    * @throws \CRM_Core_Exception
    */
   public function testCreateRequest_EntityActionMunging($input, $expected) {
@@ -63,12 +61,9 @@ class RequestTest extends \CiviUnitTestCase {
 
   /**
    * @dataProvider invalidEntityActionPairs
-   * @param $inEntity
-   * @param $inAction
-   * @param $inVersion
    * @throws \Civi\API\Exception\NotImplementedException
    */
-  public function testCreateRequest_InvalidEntityAction($inEntity, $inAction, $inVersion) {
+  public function testCreateRequest_InvalidEntityAction(string $inEntity, string $inAction, $inVersion): void {
     $this->expectException(\Civi\API\Exception\NotImplementedException::class);
     Request::create($inEntity, $inAction, ['version' => $inVersion], NULL);
   }

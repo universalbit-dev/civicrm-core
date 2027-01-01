@@ -93,6 +93,9 @@ class CRM_Financial_BAO_Payment {
    * @throws \CRM_Core_Exception
    */
   private static function completePayment(array $params, $disableActionsOnCompleteOrder): CRM_Financial_DAO_FinancialTrxn {
+    if (empty($params['trxn_date'])) {
+      $params['trxn_date'] = CRM_Utils_Time::date('YmdHis');
+    }
     $contribution = Contribution::get(FALSE)
       ->addWhere('id', '=', $params['contribution_id'])
       ->addSelect('*', 'contribution_status_id:name', 'balance_amount', 'paid_amount')
@@ -286,9 +289,6 @@ class CRM_Financial_BAO_Payment {
    * Function to update contribution's check_number and trxn_id by
    *  concatenating values from financial trxn's check_number and trxn_id
    * respectively
-   *
-   * @param array $params
-   * @param int $contributionID
    *
    * @throws \CRM_Core_Exception
    */
@@ -504,9 +504,6 @@ class CRM_Financial_BAO_Payment {
    * Update the status of the contribution.
    *
    * We pass the is_post_payment_create as we have already created the line items
-   *
-   * @param int $contributionID
-   * @param string $status
    *
    * @throws \CRM_Core_Exception
    */

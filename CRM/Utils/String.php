@@ -338,9 +338,6 @@ class CRM_Utils_String {
   }
 
   /**
-   * @param $str
-   * @param $stringRules
-   *
    * @return mixed
    */
   public static function redaction($str, $stringRules) {
@@ -530,8 +527,6 @@ class CRM_Utils_String {
   }
 
   /**
-   * @param $string
-   *
    * @return array
    */
   public static function &makeArray($string) {
@@ -994,8 +989,6 @@ class CRM_Utils_String {
    *
    * It might be a smarty token OR a CiviCRM token. In both cases the
    * absence of a '{' indicates no token is present.
-   *
-   * @param string $string
    *
    * @return bool
    */

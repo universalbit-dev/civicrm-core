@@ -61,7 +61,6 @@ class CRM_Contribute_BAO_ContributionRecur extends CRM_Contribute_DAO_Contributi
 
   /**
    * Event fired before modifying an IM.
-   * @param \Civi\Core\Event\PreEvent $event
    */
   #[CiviEventListener(event: 'hook_civicrm_pre::{self}')]
   public static function self_hook_civicrm_pre(\Civi\Core\Event\PreEvent $event) {
@@ -81,7 +80,6 @@ class CRM_Contribute_BAO_ContributionRecur extends CRM_Contribute_DAO_Contributi
 
   /**
    * Event fired after modifying a recurring contribution.
-   * @param \Civi\Core\Event\PostEvent $event
    */
   #[CiviEventListener(event: 'hook_civicrm_post::{self}')]
   public static function self_hook_civicrm_post(\Civi\Core\Event\PostEvent $event) {
@@ -328,8 +326,6 @@ class CRM_Contribute_BAO_ContributionRecur extends CRM_Contribute_DAO_Contributi
   }
 
   /**
-   * @param int $recurringContributionID
-   *
    * @return null|Object
    */
   public static function getSubscriptionDetails(int $recurringContributionID) {
@@ -362,7 +358,7 @@ LEFT  JOIN civicrm_line_item line  ON ( line.contribution_id = con.id AND line.e
 
     $dao = CRM_Core_DAO::executeQuery($sql, [1 => [$recurringContributionID, 'Integer']]);
     if ($dao->fetch()) {
-      if (!$dao->membership_id && CRM_Price_BAO_LineItem::siteHasMembershipPaymentRecordsNotReflectedInLineItems()) {
+      if (!$dao->membership_id && $dao->contribution_id && CRM_Price_BAO_LineItem::siteHasMembershipPaymentRecordsNotReflectedInLineItems()) {
         $dao->membership_id = CRM_Core_DAO::singleValueQuery('SELECT membership_id FROM civicrm_membership_payment WHERE contribution_id = %1', [
           1 => [$dao->contribution_id, 'Integer'],
         ]);
@@ -401,8 +397,6 @@ LEFT  JOIN civicrm_line_item line  ON ( line.contribution_id = con.id AND line.e
    * When a template contribution already exists this function will not try to create
    * a new one.
    * This way we make sure only one template contribution exists.
-   *
-   * @param int $id
    *
    * @throws \CRM_Core_Exception
    * @throws \Civi\API\Exception\UnauthorizedException
@@ -917,8 +911,6 @@ LEFT  JOIN civicrm_line_item line  ON ( line.contribution_id = con.id AND line.e
 
   /**
    * If a template contribution is updated we need to update the amount on the recurring contribution.
-   *
-   * @param \CRM_Contribute_DAO_Contribution $contribution
    *
    * @throws \CRM_Core_Exception
    */

@@ -36,8 +36,6 @@ use Civi\Core\Service\AutoService;
 class PriceOptionDefnInjector extends AutoService {
 
   /**
-   * @param \Civi\Core\Event\GenericHookEvent $e
-   *
    * @see CRM_Utils_Hook::alterAngular()
    */
   #[CiviEventListener(event: 'hook_civicrm_alterAngular', priority: -100)]
@@ -114,7 +112,9 @@ class PriceOptionDefnInjector extends AutoService {
     if (!$entityName) {
       return;
     }
-    $lhs = $entityName . '[0][fields][' . PriceFieldUtils::RESTRICTED_OPTIONS_FLAG . ']';
+
+    $pseudofieldName = PriceFieldUtils::RESTRICTED_OPTIONS_FLAG;
+    $lhs = "[{$entityName}.0.{$pseudofieldName}]";
 
     $changed = FALSE;
     foreach ($options as &$opt) {

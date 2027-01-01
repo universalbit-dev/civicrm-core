@@ -79,9 +79,6 @@ class CRM_Utils_Recent {
 
   /**
    * Create function used by the API - supplies defaults
-   *
-   * @param array $params
-   * @param Civi\Api4\Generic\AbstractAction $action
    */
   public static function create(array $params, Civi\Api4\Generic\AbstractAction $action) {
     if ($action->getCheckPermissions()) {
@@ -210,36 +207,31 @@ class CRM_Utils_Recent {
    * @return string|null
    */
   private static function getUrl($entityType, $entityId, $action) {
-    if ($action !== 'view') {
-      $check = civicrm_api4($entityType, 'checkAccess', [
-        'action' => $action,
-        'values' => ['id' => $entityId],
-      ], 0);
-      if (empty($check['access'])) {
-        return NULL;
-      }
-    }
     $paths = (array) CoreUtil::getInfoItem($entityType, 'paths');
-    if (!empty($paths[$action])) {
-      // Find tokens used in the path
-      $tokens = self::getTokens($paths[$action]) ?: ['id' => '[id]'];
-      // If the only token is id, no lookup needed
-      if ($tokens === ['id' => '[id]']) {
-        $record = ['id' => $entityId];
-      }
-      else {
-        // Lookup values needed for tokens
-        $record = civicrm_api4($entityType, 'get', [
-          'checkPermissions' => FALSE,
-          'select' => array_keys($tokens),
-          'where' => [['id', '=', $entityId]],
-        ])->first() ?: [];
-      }
-      ksort($tokens);
-      ksort($record);
-      return CRM_Utils_System::url(str_replace($tokens, $record, $paths[$action]));
+    if (empty($paths[$action])) {
+      return NULL;
     }
-    return NULL;
+    // Find tokens used in the path
+    $tokens = self::getTokens($paths[$action]) ?: ['id' => '[id]'];
+    // If the only token is id, no lookup needed
+    if ($tokens === ['id' => '[id]']) {
+      $record = ['id' => $entityId];
+    }
+    else {
+      // Lookup values needed for tokens
+      $record = civicrm_api4($entityType, 'get', [
+        'checkPermissions' => FALSE,
+        'select' => array_keys($tokens),
+        'where' => [['id', '=', $entityId]],
+      ])->first() ?: [];
+    }
+    // The entity may give this record a different link from the standard path, or none
+    $link = civicrm_api4($entityType, 'getLinks', [
+      'checkPermissions' => $action !== 'view',
+      'values' => ['id' => $entityId] + $record,
+      'where' => [['ui_action', '=', $action]],
+    ])->first();
+    return empty($link['path']) ? NULL : CRM_Utils_System::url($link['path']);
   }
 
   /**
@@ -257,12 +249,7 @@ class CRM_Utils_Recent {
     return $tokens;
   }
 
-  /**
-   * @param $entityType
-   * @param $entityId
-   * @return string|null
-   */
-  private static function getIcon($entityType, $entityId) {
+  private static function getIcon(?string $entityType, $entityId): string {
     $icon = NULL;
     $daoClass = CRM_Core_DAO_AllCoreTables::getDAONameForEntity($entityType);
     if ($daoClass) {
@@ -273,7 +260,6 @@ class CRM_Utils_Recent {
 
   /**
    * Callback for hook_civicrm_post().
-   * @param \Civi\Core\Event\PostEvent $event
    */
   public static function on_hook_civicrm_post(\Civi\Core\Event\PostEvent $event) {
     if ($event->id && CRM_Core_Session::getLoggedInContactID()) {
@@ -299,7 +285,6 @@ class CRM_Utils_Recent {
 
   /**
    * Remove items from the array that match given props
-   * @param array $props
    */
   private static function removeItems(array $props) {
     self::initialize();

@@ -116,11 +116,6 @@ class FormDataModel {
   /**
    * Determine if we are allowed to perform a given action for this entity.
    *
-   * @param $entityDefn
-   * @param $entity
-   * @param $action
-   * @param $params
-   *
    * @return bool
    */
   protected function isActionAllowed($entityDefn, $entity, $action, $params) {
@@ -341,7 +336,6 @@ class FormDataModel {
   /**
    * Retrieves the main search entity plus join entities & their aliases.
    *
-   * @param array $savedSearch
    * @return array
    *   e.g.
    *   ```
@@ -386,8 +380,6 @@ class FormDataModel {
 
   /**
    * Finds a search display within a fieldset
-   *
-   * @param array $node
    */
   public function findSearchDisplay(array $node): ?string {
     foreach (AHQ::getTags($node, Utils::getSearchDisplayTags()) as $display) {

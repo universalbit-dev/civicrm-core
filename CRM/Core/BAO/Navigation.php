@@ -350,7 +350,6 @@ class CRM_Core_BAO_Navigation extends CRM_Core_DAO_Navigation {
   /**
    * Check if a menu item should be visible based on permissions and component.
    *
-   * @param $item
    * @return bool
    */
   public static function checkPermission($item) {
@@ -831,9 +830,9 @@ class CRM_Core_BAO_Navigation extends CRM_Core_DAO_Navigation {
   /**
    * Unset menu items for disabled components and non-permissioned users
    *
-   * @param $menu
+   * @param array[] $menu
    */
-  public static function filterByPermission(&$menu) {
+  public static function filterByPermission(array &$menu): void {
     foreach ($menu as $key => $item) {
       if (
         (array_key_exists('active', $item['attributes']) && !$item['attributes']['active']) ||

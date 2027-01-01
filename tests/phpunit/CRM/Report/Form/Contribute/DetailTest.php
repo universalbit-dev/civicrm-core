@@ -15,6 +15,9 @@
  * @package CiviCRM
  */
 class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
+
+  protected $_apiversion = 4;
+
   protected $_tablesToTruncate = [
     'civicrm_contact',
     'civicrm_email',
@@ -22,13 +25,6 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
     'civicrm_address',
     'civicrm_contribution',
   ];
-
-  /**
-   * Skip validating financials as the financial data is not correct in the csvs.
-   *
-   * @var bool
-   */
-  protected $isValidateFinancialsOnPostAssert = FALSE;
 
   /**
    * @return array
@@ -50,7 +46,6 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
           ],
           // FIXME: add filters
         ],
-        'fixtures/dataset-ascii.sql',
         'fixtures/report-ascii.csv',
       ],
     ];
@@ -58,15 +53,10 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
 
   /**
    * @dataProvider dataProvider
-   * @param $reportClass
-   * @param $inputParams
-   * @param $dataSet
-   * @param $expectedOutputCsvFile
    * @throws \Exception
    */
-  public function testReportOutput($reportClass, $inputParams, $dataSet, $expectedOutputCsvFile): void {
-    $config = CRM_Core_Config::singleton();
-    CRM_Utils_File::sourceSQLFile($config->dsn, __DIR__ . "/{$dataSet}");
+  public function testReportOutput($reportClass, $inputParams, $expectedOutputCsvFile): void {
+    $this->createContributionReportData();
 
     $reportCsvFile = $this->getReportOutputAsCsv($reportClass, $inputParams);
     $reportCsvArray = $this->getArrayFromCsv($reportCsvFile);
@@ -79,14 +69,14 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
    * Test that the pagination widget is present.
    *
    * @dataProvider dataProvider
-   * @param $reportClass
-   * @param $inputParams
+   * @param string $reportClass
+   * @param array[] $inputParams
    * @throws \Exception
    */
-  public function testPager($reportClass, $inputParams): void {
+  public function testPager(string $reportClass, array $inputParams): void {
     $contactID = $this->individualCreate();
     for ($i = 1; $i <= 51; $i++) {
-      $this->contributionCreate(['contact_id' => $contactID, 'total_amount' => 50 + $i]);
+      $this->contributionCreate(['contact_id' => $contactID, 'total_amount' => 50 + $i, 'version' => 4], 'pager_' . $i);
     }
     $reportObj = $this->getReportObject($reportClass, $inputParams);
     $pager = $reportObj::getTemplate()->getTemplateVars('pager');
@@ -113,7 +103,6 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
             'address_postal_code_op' => 'has',
           ],
         ],
-        'fixtures/dataset-ascii.sql',
         'fixtures/DetailPostalCodeTest-ascii.csv',
       ],
     ];
@@ -122,16 +111,10 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
   /**
    * @dataProvider postalCodeDataProvider
    *
-   * @param string $reportClass
-   * @param array $inputParams
-   * @param string $dataSet
-   * @param string $expectedOutputCsvFile
-   *
    * @throws \CRM_Core_Exception
    */
-  public function testPostalCodeSearchReportOutput(string $reportClass, array $inputParams, string $dataSet, string $expectedOutputCsvFile): void {
-    $config = CRM_Core_Config::singleton();
-    CRM_Utils_File::sourceSQLFile($config->dsn, __DIR__ . "/{$dataSet}");
+  public function testPostalCodeSearchReportOutput(string $reportClass, array $inputParams, string $expectedOutputCsvFile): void {
+    $this->createContributionReportData();
 
     $reportCsvFile = $this->getReportOutputAsCsv($reportClass, $inputParams);
     $reportCsvArray = $this->getArrayFromCsv($reportCsvFile);
@@ -149,37 +132,23 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
     // Truncating civicrm_contact removes the domain contacts, which the financial accounts point at.
     $this->createDomainContacts();
 
-    $solParams = [
-      'first_name' => 'Solicitor 1',
-      'last_name' => 'User',
-      'contact_type' => 'Individual',
-    ];
-    $solicitor1Id = $this->individualCreate($solParams);
-    $solParams['first_name'] = 'Solicitor 2';
-    $solicitor2Id = $this->individualCreate($solParams);
-    $solParams['first_name'] = 'Donor';
-    $donorId = $this->individualCreate($solParams);
-
-    $contribParams = [
-      'total_amount' => 150,
-      'contact_id' => $donorId,
-      // TODO: We're getting a "DB Error: already exists" when inserting a line
-      // item, but that's beside the point for this test, so skipping.
-      'skipLineItem' => 1,
-    ];
-    $contribId = $this->contributionCreate($contribParams);
+    $contributionID = $this->createPaidOrder([
+      'contact_id' => $this->individualCreate(['first_name' => 'Donor', 'last_name' => 'User'], 'donor'),
+    ], 150, ['fee_amount' => 5]);
 
     // Add two soft credits on the same contribution.
-    $softParams = [
-      'contribution_id' => $contribId,
+    $this->createTestEntity('ContributionSoft', [
+      'contribution_id' => $contributionID,
       'amount' => 150,
-      'contact_id' => $solicitor1Id,
-      'soft_credit_type_id' => 1,
-    ];
-    $this->callAPISuccess('ContributionSoft', 'create', $softParams);
-    $softParams['contact_id'] = $solicitor2Id;
-    $softParams['amount'] = 100;
-    $this->callAPISuccess('ContributionSoft', 'create', $softParams);
+      'contact_id' => $this->individualCreate(['first_name' => 'Solicitor 1', 'last_name' => 'User'], 'solicitor_1'),
+      'soft_credit_type_id:name' => 'in_honor_of',
+    ], 'solicitor_1');
+    $this->createTestEntity('ContributionSoft', [
+      'contribution_id' => $contributionID,
+      'amount' => 100,
+      'contact_id' => $this->individualCreate(['first_name' => 'Solicitor 2', 'last_name' => 'User'], 'solicitor_2'),
+      'soft_credit_type_id:name' => 'in_honor_of',
+    ], 'solicitor_2');
 
     $input = [
       'contribution_or_soft_op' => 'eq',
@@ -199,11 +168,11 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
     $params = array_merge([
       'report_id' => 'contribute/detail',
     ], $input);
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
     $this->assertCount(1, $rows);
     $this->assertSame('$ 150.00', $rows[0]['civicrm_contribution_total_amount']);
 
-    $statistics = $this->callAPISuccess('ReportTemplate', 'getstatistics', $params)['values'];
+    $statistics = $this->callApiV3Success('ReportTemplate', 'getstatistics', $params)['values'];
     $this->assertEquals([
       'counts' => [
         'rowCount' => [
@@ -271,29 +240,13 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
     // Truncating civicrm_contact removes the domain contacts, which the financial accounts point at.
     $this->createDomainContacts();
 
-    $solParams = [
-      'first_name' => 'Solicitor 1',
-      'last_name' => 'User ' . rand(),
-      'contact_type' => 'Individual',
-    ];
-    $this->individualCreate($solParams);
-    $solParams['first_name'] = 'Solicitor 2';
-    $this->individualCreate($solParams);
-    $solParams['first_name'] = 'Donor';
-    $donorId = $this->individualCreate($solParams);
-
-    $contribParams = [
-      'total_amount' => 150,
-      'contact_id' => $donorId,
-      // TODO: We're getting a "DB Error: already exists" when inserting a line
-      // item, but that's beside the point for this test, so skipping.
-      'skipLineItem' => 1,
-    ];
-    $contribId = $this->contributionCreate($contribParams);
+    $contributionID = $this->createPaidOrder([
+      'contact_id' => $this->individualCreate(['first_name' => 'Donor', 'last_name' => 'User'], 'donor'),
+    ], 150, ['fee_amount' => 5]);
 
     $config = CRM_Core_Config::singleton();
     CRM_Utils_File::sourceSQLFile($config->dsn, __DIR__ . '/fixtures/value_extension_tng55_table.sql');
-    CRM_Core_DAO::executeQuery("INSERT INTO civicrm_value_extension_tng55 (`entity_id`, `title`) VALUES (%1, 'some_title')", [1 => [$contribId, 'Positive']]);
+    CRM_Core_DAO::executeQuery("INSERT INTO civicrm_value_extension_tng55 (`entity_id`, `title`) VALUES (%1, 'some_title')", [1 => [$contributionID, 'Positive']]);
 
     CRM_Utils_Hook::singleton()->setHook('civicrm_alterReportVar', function ($varType, &$var) {
       if ($varType === 'columns') {
@@ -337,7 +290,7 @@ class CRM_Report_Form_Contribute_DetailTest extends CiviReportTestCase {
     $params = array_merge([
       'report_id' => 'contribute/detail',
     ], $input);
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
 
     $this->assertCount(1, $rows);
     $this->assertSame('some_title', $rows[0]['civicrm_value_extension_tng55_extension_tng55_title']);

@@ -1067,10 +1067,6 @@ class CRM_Event_Form_Participant extends CRM_Contribute_Form_AbstractEditPayment
   /**
    * Extracted code relating to paid events.
    *
-   * @param $params
-   *
-   * @return array
-   *
    * @throws \CRM_Core_Exception
    */
   protected function preparePaidEventProcessing($params): array {
@@ -1322,9 +1318,6 @@ class CRM_Event_Form_Participant extends CRM_Contribute_Form_AbstractEditPayment
 
   /**
    * Add activity.
-   *
-   * @param int $participantID
-   * @param int $contactID
    *
    * @throws \CRM_Core_Exception
    */
@@ -1671,8 +1664,6 @@ class CRM_Event_Form_Participant extends CRM_Contribute_Form_AbstractEditPayment
   }
 
   /**
-   * @param array $contributionValues
-   *
    * @return array{contribution_id: int, participant_id: int}
    * @throws \CRM_Core_Exception
    */

@@ -61,7 +61,7 @@ class CRM_Afform_AfformScanner extends \Civi\Core\Service\AutoService {
         if ($module->is_active) {
           $basePaths[] = [
             'weight' => 0,
-            'path' => dirname($mapper->keyToPath($module->name)) . DIRECTORY_SEPARATOR . 'ang',
+            'path' => $mapper->keyToBasePath($module->name) . DIRECTORY_SEPARATOR . 'ang',
             'module' => $module->name,
           ];
         }
@@ -209,8 +209,6 @@ class CRM_Afform_AfformScanner extends \Civi\Core\Service\AutoService {
 
   /**
    * Adds base_module, has_local & has_base to an afform metadata record
-   *
-   * @param array $record
    */
   public function addComputedFields(array &$record) {
     $name = $record['name'];

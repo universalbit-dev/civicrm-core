@@ -9,9 +9,9 @@ namespace Civi\CiUtil\Command;
 class AntagonistCommand {
 
   /**
-   * @param $argv
+   * @param string[] $argv
    */
-  public static function main($argv) {
+  public static function main(array $argv): void {
     if (count($argv) != 3) {
       print "usage: {$argv[0]} <TargetTest::testFunc> </path/to/suite>\n";
       exit(1);

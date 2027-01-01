@@ -196,6 +196,9 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
      isset($params['financial_type_id']))) {
       $params['tax_amount'] = $taxAmount;
     }
+    if (!$contributionID && !empty($params['skipLineItem'])) {
+      CRM_Core_Error::deprecatedWarning('skipLineItem is deprecated for creating new contributions, our financial handling best supports the use of the v4 Order api');
+    }
     if (isset($params['tax_amount']) && empty($params['skipLineItem'])
       && !CRM_Utils_Money::equals($params['tax_amount'], $taxAmount, ($params['currency'] ?? Civi::settings()->get('defaultCurrency')))
     ) {
@@ -271,9 +274,8 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
         // is likely to break in future and / or cause serious problems in your data.
         // https://github.com/civicrm/civicrm-core/pull/14673
         $financialProcessor = new CRM_Contribute_BAO_FinancialProcessor($params['prevContribution'] ?? NULL, $contribution, $previousLineItems, reset($params['line_item']), $params);
-        $financialProcessor->recordFinancialAccounts($params);
+        $financialProcessor->recordFinancialAccounts();
         unset($params['line_item']);
-        unset($params['trxnParams']);
       }
     }
 
@@ -497,9 +499,6 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
   }
 
   /**
-   * @param $params
-   * @param $billingLocationTypeID
-   *
    * @return array
    */
   protected static function getBillingAddressParams($params, $billingLocationTypeID) {
@@ -683,8 +682,6 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
   /**
    * Event fired when creating a contribution
    *
-   * @param \Civi\Core\Event\PreEvent $event
-   *
    * @throws \CRM_Core_Exception
    */
   #[CiviEventListener(event: 'hook_civicrm_pre::{self}')]
@@ -751,8 +748,6 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
   /**
    * Event fired after modifying a contribution.
    *
-   * @param \Civi\Core\Event\PostEvent $event
-   *
    * @throws \CRM_Core_Exception
    */
   #[CiviEventListener(event: 'hook_civicrm_post::{self}')]
@@ -813,9 +808,6 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
   }
 
   /**
-   * @param array $values
-   * @param int|null $contributionID
-   *
    * @throws \CRM_Core_Exception
    */
   private static function disallowDuplicates(array $values, ?int $contributionID): void {
@@ -1084,9 +1076,6 @@ class CRM_Contribute_BAO_Contribution extends CRM_Contribute_DAO_Contribution {
 
   /**
    * Get the value for the To Financial Account.
-   *
-   * @param $contribution
-   * @param $params
    *
    * @return int
    */
@@ -2272,10 +2261,6 @@ INNER JOIN civicrm_activity ON civicrm_activity_contact.activity_id = civicrm_ac
    *
    * Don't call this function directly as the signature will change.
    *
-   * @param $values
-   * @param bool $returnMessageText
-   * @param int|null $primaryParticipantID
-   *
    * @return mixed
    * @throws \CRM_Core_Exception
    * @throws \Civi\Core\Exception\DBQueryException
@@ -3070,9 +3055,6 @@ INNER JOIN civicrm_activity ON civicrm_activity_contact.activity_id = civicrm_ac
    * If a payment can be made then include a payment link & if a refund is appropriate
    * then a refund link.
    *
-   * @param int $id
-   * @param string $contributionStatus
-   *
    * @return array
    *   $actionLinks Links array containing:
    *     -url
@@ -3367,10 +3349,6 @@ INNER JOIN civicrm_activity ON civicrm_activity_contact.activity_id = civicrm_ac
 
   /**
    * Get the activity source and target contacts linked to a contribution
-   *
-   * @param $activityId
-   *
-   * @return array
    */
   private static function getActivitySourceAndTarget($activityId): array {
     $activityContactQuery = ActivityContact::get(FALSE)->setWhere([
@@ -3401,8 +3379,6 @@ INNER JOIN civicrm_activity ON civicrm_activity_contact.activity_id = civicrm_ac
 
   /**
    * Get entity records associated with a contribution.
-   *
-   * @param int $contributionId
    *
    * @return array
    *   Linked records with type, status, and URL.

@@ -108,8 +108,6 @@ class CRM_Core_CodeGen_GenerateData {
   /**
    * Public wrapper for calling private "add" functions
    * Provides user feedback
-   *
-   * @param $itemName
    */
   public function generate($itemName) {
     $this->write("Generating $itemName\n");
@@ -339,20 +337,16 @@ class CRM_Core_CodeGen_GenerateData {
   }
 
   /**
-   * @param $items
-   *
    * @return mixed
    */
-  private function randomIndex($items) {
+  private function randomIndex(array $items) {
     return $this->randomItem(array_keys($items));
   }
 
   /**
-   * @param $items
-   *
-   * @return array
+   * @return array{0: int|string, 1: mixed}
    */
-  private function randomKeyValue($items) {
+  private function randomKeyValue(array $items): array {
     $key = $this->randomIndex($items);
     return [$key, $items[$key]];
   }
@@ -368,8 +362,6 @@ class CRM_Core_CodeGen_GenerateData {
   }
 
   /**
-   * @param $chance
-   *
    * @return int
    */
   private function probability($chance) {
@@ -432,9 +424,6 @@ class CRM_Core_CodeGen_GenerateData {
    * Automatically manage the is_primary field by tracking which contacts have
    * each item
    *
-   * @param $cid
-   * @param $type
-   *
    * @return int
    */
   private function isPrimary($cid, $type) {
@@ -462,8 +451,6 @@ class CRM_Core_CodeGen_GenerateData {
 
   /**
    * Call dao insert method unless we are doing a dry run
-   *
-   * @param $dao
    */
   private function _insert(&$dao) {
     if (self::ADD_TO_DB) {
@@ -473,8 +460,6 @@ class CRM_Core_CodeGen_GenerateData {
 
   /**
    * Call dao update method unless we are doing a dry run
-   *
-   * @param $dao
    */
   private function _update(&$dao) {
     if (self::ADD_TO_DB) {
@@ -484,11 +469,8 @@ class CRM_Core_CodeGen_GenerateData {
 
   /**
    * Add core DAO object
-   *
-   * @param $type
-   * @param $params
    */
-  private function _addDAO($type, $params) {
+  private function _addDAO(string $type, array $params): void {
     $daoName = "CRM_Core_DAO_$type";
     $obj = new $daoName();
     foreach ($params as $key => $value) {
@@ -502,8 +484,6 @@ class CRM_Core_CodeGen_GenerateData {
 
   /**
    * Fetch contact type based on stored mapping
-   *
-   * @param $id
    *
    * @return string $type
    */
@@ -1181,10 +1161,6 @@ class CRM_Core_CodeGen_GenerateData {
   /**
    * Helper function to add a contact to a group with subscription history.
    *
-   * @param int $contactId
-   * @param int $groupId
-   * @param string $status
-   *
    * @throws \CRM_Core_Exception
    */
   private function addContactToGroup(int $contactId, int $groupId, string $status = 'Added'): void {
@@ -1368,8 +1344,6 @@ class CRM_Core_CodeGen_GenerateData {
   }
 
   /**
-   * @param $zipCode
-   *
    * @return array
    */
   public static function getLatLong($zipCode) {
@@ -1515,8 +1489,6 @@ VALUES
   }
 
   /**
-   * @param $date
-   *
    * @return string
    */
   public static function repairDate($date) {

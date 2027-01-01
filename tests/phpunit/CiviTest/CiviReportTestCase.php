@@ -9,10 +9,13 @@
  +--------------------------------------------------------------------+
  */
 
+use Civi\Api4\Order;
+
 /**
  * Class CiviReportTestCase
  */
 class CiviReportTestCase extends CiviUnitTestCase {
+  use CRMTraits_Financial_OrderTrait;
 
   public function tearDown(): void {
     $this->quickCleanUpFinancialEntities();
@@ -89,8 +92,6 @@ class CiviReportTestCase extends CiviUnitTestCase {
   }
 
   /**
-   * @param $csvFile
-   *
    * @return array
    */
   public function getArrayFromCsv($csvFile) {
@@ -139,11 +140,51 @@ class CiviReportTestCase extends CiviUnitTestCase {
   }
 
   /**
-   * @param $rows
+   * Create the donors and contributions the contribution report tests expect.
    *
-   * @return string
+   * The expected report output is in CRM/Report/Form/Contribute/fixtures,
+   * in report-ascii.csv and DetailPostalCodeTest-ascii.csv.
    */
-  public function flattenCsvArray($rows) {
+  protected function createContributionReportData(): void {
+    $donors = [
+      'empowerment' => [['contact_type' => 'Organization', 'organization_name' => 'Empowerment Association', 'address_primary.postal_code' => 'B10 G56'], 50],
+      'bachman' => [['first_name' => 'Lincoln', 'last_name' => 'Bachman', 'address_primary.postal_code' => 'B10 G56'], 175],
+      'blackwell' => [['first_name' => 'Sanford', 'last_name' => 'Blackwell', 'email_primary.email' => 'st.blackwell3@testmail.co.pl'], 250],
+      'chowski' => [['first_name' => 'Merrie', 'last_name' => 'Chowski', 'email_primary.email' => 'merrie@testmail.co.nz'], 125],
+      'kenny_dimitrov' => [['first_name' => 'Kenny', 'last_name' => 'Dimitrov'], 50],
+      'iris_dimitrov' => [['first_name' => 'Iris', 'last_name' => 'Dimitrov', 'email_primary.email' => 'irisdimitrov@infomail.co.pl'], 25],
+      'grant' => [['first_name' => 'Megan', 'last_name' => 'Grant', 'email_primary.email' => 'grantm@fishmail.net', 'address_primary.postal_code' => 'B10 G56'], 500],
+      'muller' => [['first_name' => 'Billy', 'last_name' => 'Muller', 'email_primary.email' => 'mller.billy30@example.org', 'address_primary.postal_code' => '444567'], 50],
+      'reynolds' => [['first_name' => 'Brent', 'last_name' => 'Reynolds', 'address_primary.postal_code' => 'B10 G56'], 10],
+      'smith' => [['first_name' => 'Errol', 'last_name' => 'Smith', 'email_primary.email' => 'errols@sample.com', 'address_primary.postal_code' => '54286'], 500],
+    ];
+    foreach ($donors as $identifier => [$contactValues, $amount]) {
+      $contactID = $this->createTestEntity('Contact', $contactValues + ['contact_type' => 'Individual'], $identifier)['id'];
+      $this->createPaidOrder(['contact_id' => $contactID, 'receive_date' => '2010-04-11'], $amount, [], $identifier);
+    }
+    // The report shows the primary email, not this one.
+    $this->createTestEntity('Email', [
+      'contact_id' => $this->ids['Contact']['muller'],
+      'email' => 'mllerb@infomail.co.in',
+      'location_type_id:name' => 'Work',
+      'is_primary' => FALSE,
+    ], 'muller_other');
+    // The report leaves out template contributions.
+    Order::create(FALSE)
+      ->setContributionValues([
+        'contact_id' => $this->ids['Contact']['grant'],
+        'financial_type_id:name' => 'Donation',
+        'receive_date' => '2009-07-01',
+        'is_template' => TRUE,
+      ])
+      ->addLineItem(['line_total' => 500])
+      ->execute();
+  }
+
+  /**
+   * @param string[][] $rows
+   */
+  public function flattenCsvArray(array $rows): string {
     $result = '';
     foreach ($rows as $row) {
       $result .= implode(',', $row) . "\n";

@@ -10,9 +10,6 @@ class ComparisonPrinter {
   public $headers;
   public $hasHeader = FALSE;
 
-  /**
-   * @param $headers
-   */
   public function __construct($headers) {
     $this->headers = $headers;
   }
@@ -44,10 +41,10 @@ class ComparisonPrinter {
   }
 
   /**
-   * @param $test
-   * @param $values
+   * @param string $test
+   * @param string[] $values
    */
-  public function printRow($test, $values) {
+  public function printRow(string $test, array $values): void {
     $this->printHeader();
     printf("%-90s ", $test);
     foreach ($values as $value) {

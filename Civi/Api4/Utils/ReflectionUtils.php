@@ -60,7 +60,24 @@ class ReflectionUtils {
         $docs += $additionalDocs;
       }
     }
+
+    // Native types are the fallback, as the docblock can be more specific (e.g. `string[]` rather than `array`)
+    if ($reflection instanceof \ReflectionProperty && $reflection->hasType()) {
+      $docs['type'] ??= self::getNativeTypes($reflection->getType());
+    }
+    elseif ($reflection instanceof \ReflectionMethod && $reflection->hasReturnType()) {
+      $docs['return'] ??= self::getNativeTypes($reflection->getReturnType());
+    }
     return $docs;
+  }
+
+  /**
+   * List the names in a native type, e.g. `?int` => ['int', 'null']
+   *
+   * @internal
+   */
+  private static function getNativeTypes(\ReflectionType $type): array {
+    return explode('|', preg_replace('/^\?(.+)/', '$1|null', (string) $type));
   }
 
   /**
@@ -379,6 +396,7 @@ class ReflectionUtils {
    *    cast('0', 'bool') => FALSE
    *    cast(1, 'bool') => TRUE
    *    cast('1', 'bool|array') => TRUE
+   *    cast('1', "bool|array|'*'") => TRUE
    *
    * However, a string like 'hello' will never cast to bool, int, or float -- because that's
    * a senseless request. We'll leave that to someone else to figure.
@@ -390,7 +408,8 @@ class ReflectionUtils {
    *   we return the converted value. Otherwise, return the original value.
    */
   public static function castTypeSoftly($value, array $paramInfo) {
-    $types = $paramInfo['type'] ?? [];
+    // Ignore quoted literals (e.g. `bool|array|'*'`); they are strings which never need casting.
+    $types = array_values(array_filter($paramInfo['type'] ?? [], fn($type) => !str_starts_with($type, "'")));
     // A scalar passed to a `bool|array` param (e.g. `loadOptions=1` from the command line) can only be the bool.
     if (count($types) === 2 && !array_diff($types, ['bool', 'array']) && !is_array($value)) {
       $types = ['bool'];

@@ -61,10 +61,13 @@ abstract class CRM_Core_Payment {
   /**
    * Subscription / Recurring payment Status
    * START, END
+   *
+   * @deprecated since 6.23 will be removed around 6.35. Use
+   *   CRM_Contribute_WorkflowMessage_RecurringNotify::START and ::END.
    */
   const
-    RECURRING_PAYMENT_START = 'START',
-    RECURRING_PAYMENT_END = 'END';
+    RECURRING_PAYMENT_START = CRM_Contribute_WorkflowMessage_RecurringNotify::START,
+    RECURRING_PAYMENT_END = CRM_Contribute_WorkflowMessage_RecurringNotify::END;
 
   /**
    * @var array
@@ -1207,8 +1210,6 @@ abstract class CRM_Core_Payment {
    *
    * This code now uses PropertyBag to allow for old inputs like currencyID.
    *
-   * @param $params
-   *
    * @return string
    */
   protected function getCurrency($params = []) {
@@ -1320,8 +1321,6 @@ abstract class CRM_Core_Payment {
 
   /**
    * Get URl for when the back button is pressed.
-   *
-   * @param $qfKey
    *
    * @return string url
    */
@@ -1527,8 +1526,6 @@ abstract class CRM_Core_Payment {
    * If supportsCancelRecurringNotifyOptional() is TRUE this will be automatically set based on
    * the user selection on the form. If FALSE you need to set it yourself.
    *
-   * @param \Civi\Payment\PropertyBag $propertyBag
-   *
    * @return array
    *
    * @throws \Civi\Payment\Exception\PaymentProcessorException
@@ -1587,8 +1584,6 @@ abstract class CRM_Core_Payment {
    * Redirect for paypal.
    *
    * @todo move to paypal class or remove
-   *
-   * @param $paymentProcessor
    *
    * @return bool
    */

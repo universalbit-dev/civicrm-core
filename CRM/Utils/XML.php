@@ -53,8 +53,6 @@ class CRM_Utils_XML {
   /**
    * Read a well-formed XML file
    *
-   * @param $string
-   *
    * @return array
    *   (0 => SimpleXMLElement|FALSE, 1 => errorMessage|FALSE)
    */
@@ -80,11 +78,9 @@ class CRM_Utils_XML {
   }
 
   /**
-   * @param $errors
-   *
-   * @return string
+   * @param LibXMLError[] $errors
    */
-  protected static function formatErrors($errors) {
+  protected static function formatErrors(array $errors): string {
     $messages = [];
 
     foreach ($errors as $error) {

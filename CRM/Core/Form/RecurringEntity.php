@@ -69,10 +69,7 @@ class CRM_Core_Form_RecurringEntity {
    */
   public static $_hasParent = FALSE;
 
-  /**
-   * @param $entityTable
-   */
-  public static function preProcess($entityTable) {
+  public static function preProcess(string $entityTable): void {
     self::$_entityId = (int) CRM_Utils_Request::retrieve('id', 'Positive');
     self::$_entityTable = $entityTable;
     // Reset values that may have been set for a previously processed entity.

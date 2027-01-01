@@ -928,9 +928,6 @@ class CRM_Contact_Selector extends CRM_Core_Selector_Base implements CRM_Core_Se
     return $cacheKey;
   }
 
-  /**
-   * @param $rows
-   */
   public function addActions(&$rows) {
 
     $basicPermissions = CRM_Core_Permission::check('delete contacts') ? [CRM_Core_Permission::DELETE] : [];
@@ -1025,9 +1022,6 @@ class CRM_Contact_Selector extends CRM_Core_Selector_Base implements CRM_Core_Se
     }
   }
 
-  /**
-   * @param $rows
-   */
   public function removeActions(&$rows) {
     foreach ($rows as $rid => & $rValue) {
       unset($rValue['contact_type']);
@@ -1248,11 +1242,9 @@ class CRM_Contact_Selector extends CRM_Core_Selector_Base implements CRM_Core_Se
   }
 
   /**
-   * @param $returnProperties
-   *
-   * @return array
+   * @return string[]
    */
-  public function &makeProperties(&$returnProperties) {
+  public function &makeProperties(array &$returnProperties): array {
     $properties = [];
     foreach ($returnProperties as $name => $value) {
       if ($name != 'location') {

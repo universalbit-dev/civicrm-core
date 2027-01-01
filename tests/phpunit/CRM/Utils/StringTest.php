@@ -157,10 +157,6 @@ class CRM_Utils_StringTest extends CiviUnitTestCase {
 
   /**
    * @dataProvider parsePrefixData
-   *
-   * @param $input
-   * @param $defaultPrefix
-   * @param $expected
    */
   public function testParsePrefix($input, $defaultPrefix, $expected): void {
     $actual = CRM_Utils_String::parsePrefix(':', $input, $defaultPrefix);
@@ -218,11 +214,11 @@ class CRM_Utils_StringTest extends CiviUnitTestCase {
   }
 
   /**
-   * @param $patterns
-   * @param $expectedResults
    * @dataProvider wildcardCases
+   * @param string|string[] $patterns
+   * @param string[] $expectedResults
    */
-  public function testFilterByWildCards($patterns, $expectedResults): void {
+  public function testFilterByWildCards($patterns, array $expectedResults): void {
     $data = ['foo.bar.1', 'foo.bar.2', 'foo.whiz', 'bang.bang'];
 
     $actualResults = CRM_Utils_String::filterByWildcards($patterns, $data);
@@ -241,10 +237,6 @@ class CRM_Utils_StringTest extends CiviUnitTestCase {
   /**
    * @see https://issues.civicrm.org/jira/browse/CRM-20821
    * @see https://issues.civicrm.org/jira/browse/CRM-14283
-   *
-   * @param string $imageURL
-   * @param bool $forceHttps
-   * @param string $expected
    *
    * @dataProvider simplifyURLProvider
    */
@@ -316,9 +308,6 @@ class CRM_Utils_StringTest extends CiviUnitTestCase {
   }
 
   /**
-   * @param string $url
-   * @param array $expected
-   *
    * @dataProvider parseURLProvider
    */
   public function testSimpleParseUrl(string $url, array $expected): void {
@@ -390,9 +379,6 @@ class CRM_Utils_StringTest extends CiviUnitTestCase {
 
   /**
    * Test output of purifyHTML
-   *
-   * @param string $testString
-   * @param string $expectedString
    *
    * @dataProvider purifyHTMLProvider
    */

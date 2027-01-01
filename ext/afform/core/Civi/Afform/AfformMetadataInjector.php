@@ -91,12 +91,6 @@ class AfformMetadataInjector {
     $e->angular->add($changeSet);
   }
 
-  /**
-   * @param $entityNames
-   * @param string $action
-   * @param string $fieldName
-   * @return array|null
-   */
   private static function getFieldMetadata($entityNames, string $action, string $fieldName):? array {
     foreach ((array) $entityNames as $entityName) {
       $fieldInfo = FormDataModel::getField($entityName, $fieldName, $action);
@@ -120,9 +114,6 @@ class AfformMetadataInjector {
   /**
    * Merge a field's definition with whatever's already in the markup
    *
-   * @param \DOMElement $afField
-   * @param array $fieldInfo
-   * @param array $entities
    * @throws \CRM_Core_Exception
    * @throws \Civi\API\Exception\NotImplementedException
    */

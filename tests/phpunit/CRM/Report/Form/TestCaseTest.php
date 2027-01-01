@@ -31,15 +31,6 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
   ];
 
   /**
-   * Financial data used in these tests is invalid - do not validate.
-   *
-   * Note ideally it would be fixed and we would always use valid data.
-   *
-   * @var bool
-   */
-  protected $isValidateFinancialsOnPostAssert = FALSE;
-
-  /**
    * @return array
    */
   public static function dataProvider(): array {
@@ -58,7 +49,6 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
         ],
         // FIXME: add filters
       ],
-      'Contribute/fixtures/dataset-ascii.sql',
       'Contribute/fixtures/report-ascii.csv',
     ];
 
@@ -78,7 +68,7 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
    */
   public static function badDataProvider(): array {
     return [
-      // This test-case is bad because the dataset-ascii.sql does not match the
+      // This test-case is bad because the report data does not match the
       // report.csv (due to differences in international chars)
       [
         'CRM_Report_Form_Contribute_Detail',
@@ -95,7 +85,6 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
           ],
           // FIXME: add filters
         ],
-        'Contribute/fixtures/dataset-ascii.sql',
         'Contribute/fixtures/report.csv',
       ],
       // This test-case is bad because the filters check for
@@ -116,7 +105,6 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
           ],
           // FIXME: add filters
         ],
-        'Contribute/fixtures/dataset-ascii.sql',
         'Contribute/fixtures/report.csv',
       ],
     ];
@@ -132,15 +120,10 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
 
   /**
    * @dataProvider dataProvider
-   * @param $reportClass
-   * @param $inputParams
-   * @param $dataSet
-   * @param $expectedOutputCsvFile
    * @throws \Exception
    */
-  public function testReportOutput($reportClass, $inputParams, $dataSet, $expectedOutputCsvFile): void {
-    $config = CRM_Core_Config::singleton();
-    CRM_Utils_File::sourceSQLFile($config->dsn, __DIR__ . "/$dataSet");
+  public function testReportOutput($reportClass, $inputParams, $expectedOutputCsvFile): void {
+    $this->createContributionReportData();
 
     $reportCsvFile = $this->getReportOutputAsCsv($reportClass, $inputParams);
     $reportCsvArray = $this->getArrayFromCsv($reportCsvFile);
@@ -152,15 +135,10 @@ class CRM_Report_Form_TestCaseTest extends CiviReportTestCase {
   /**
    * @dataProvider badDataProvider
    *
-   * @param $reportClass
-   * @param $inputParams
-   * @param $dataSet
-   * @param $expectedOutputCsvFile
-   *
    * @throws \CRM_Core_Exception
    */
-  public function testBadReportOutput($reportClass, $inputParams, $dataSet, $expectedOutputCsvFile): void {
-    CRM_Utils_File::sourceSQLFile(CIVICRM_DSN, __DIR__ . "/$dataSet");
+  public function testBadReportOutput($reportClass, $inputParams, $expectedOutputCsvFile): void {
+    $this->createContributionReportData();
 
     $reportCsvFile = $this->getReportOutputAsCsv($reportClass, $inputParams);
     $reportCsvArray = $this->getArrayFromCsv($reportCsvFile);

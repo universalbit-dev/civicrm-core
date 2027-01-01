@@ -72,8 +72,6 @@ class CRM_Member_Page_RecurringContributionsTest extends CiviUnitTestCase {
   /**
    * Create a membership with a recurring contribution linked by its line item.
    *
-   * @param array $recurValues
-   *
    * @return int[]
    *   Membership ID and recurring contribution ID.
    */
@@ -139,7 +137,7 @@ class CRM_Member_Page_RecurringContributionsTest extends CiviUnitTestCase {
       'receive_date' => 'now',
     ], 'legacy')['id'];
     // MembershipPayment has no APIv4 entity.
-    $this->callAPISuccess('MembershipPayment', 'create', [
+    $this->callAPIV3Deprecated('MembershipPayment', 'create', [
       'membership_id' => $membershipID,
       'contribution_id' => $contributionID,
     ]);

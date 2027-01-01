@@ -270,6 +270,11 @@ class ConformanceTest extends Api4TestBase implements HookInterface {
       ->indexBy('name');
 
     $this->assertNotEmpty($actions);
+    foreach ($actions as $actionName => $action) {
+      foreach ($action['params'] as $paramName => $param) {
+        $this->assertNotEmpty($param['type'] ?? NULL, "$entityClass::$actionName param \"$paramName\" needs a native type or a @var annotation.");
+      }
+    }
     return (array) $actions;
   }
 
@@ -358,10 +363,6 @@ class ConformanceTest extends Api4TestBase implements HookInterface {
     $this->assertStringContainsString('id', $exceptionThrown);
   }
 
-  /**
-   * @param string $entityName
-   * @param array $entityKeys
-   */
   protected function checkGet(string $entityName, array $entityKeys): array {
     $getResult = civicrm_api4($entityName, 'get', [
       'checkPermissions' => FALSE,
@@ -376,9 +377,6 @@ class ConformanceTest extends Api4TestBase implements HookInterface {
   /**
    * Ensure updating an entity does not alter it
    *
-   * @param string $entityName
-   * @param array $entityKeys
-   * @param array $getResult
    * @throws \CRM_Core_Exception
    */
   protected function checkUpdate(string $entityName, array $entityKeys, array $getResult): void {

@@ -202,8 +202,6 @@ class CRM_Member_Form_Task_Batch extends CRM_Member_Form_Task {
   }
 
   /**
-   * @param array $params
-   *
    * @return mixed
    * @throws \CRM_Core_Exception
    */
@@ -257,7 +255,6 @@ class CRM_Member_Form_Task_Batch extends CRM_Member_Form_Task {
       );
 
       $value['skipRecentView'] = TRUE;
-      $value['skipLineItem'] = TRUE;
       $value['skipRelatedMemberships'] = TRUE;
       CRM_Member_BAO_Membership::writeRecord(CRM_Member_BAO_Membership::useFieldNames($value));
     }

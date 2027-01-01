@@ -126,13 +126,6 @@ class CRM_Contribute_Form_AbstractEditPayment extends CRM_Contact_Form_Task {
   public $_options;
 
   /**
-   * Stores the honor id
-   *
-   * @var int
-   */
-  public $_honorID = NULL;
-
-  /**
    * Array of payment related fields to potentially display on this form (generally credit card or debit card fields).
    *
    * Note that this is not accessed in core except in a function that could use
@@ -184,8 +177,6 @@ class CRM_Contribute_Form_AbstractEditPayment extends CRM_Contact_Form_Task {
    * Set the contribution id that has been created or is being edited.
    *
    * @internal - not supported for outside core.
-   *
-   * @param int|null $contributionID
    */
   protected function setContributionID(?int $contributionID): void {
     $this->contributionID = $contributionID;
@@ -262,15 +253,16 @@ class CRM_Contribute_Form_AbstractEditPayment extends CRM_Contact_Form_Task {
   }
 
   /**
-   * Get the unique invoice ID.
+   * Get the invoice ID.
    *
-   * This is generated if one has not already been generated.
+   * This is the submitted Invoice Reference if the form has one and it was
+   * filled in, otherwise a unique invoice ID is generated.
    *
    * @return string
    */
   public function getInvoiceID(): string {
     if (!$this->invoiceID) {
-      $this->invoiceID = bin2hex(random_bytes(16));
+      $this->invoiceID = (string) ($this->getSubmittedValue('invoice_id') ?: bin2hex(random_bytes(16)));
     }
     return $this->invoiceID;
   }
@@ -549,9 +541,6 @@ class CRM_Contribute_Form_AbstractEditPayment extends CRM_Contact_Form_Task {
    * whether they are 'expected' (due to assumptions about the payment processor type or the setting to collect billing
    * for pay later.
    *
-   * @param int $contactID
-   * @param string $email
-   *
    * @throws \CRM_Core_Exception
    * @throws \Civi\API\Exception\UnauthorizedException
    */
@@ -585,12 +574,8 @@ class CRM_Contribute_Form_AbstractEditPayment extends CRM_Contact_Form_Task {
    * @todo this function still replicates code in several other places in the code.
    *
    * Also - the call to getProfileDefaults possibly covers the state_province & country already.
-   *
-   * @param $defaults
-   *
-   * @return array
    */
-  protected function getBillingDefaults($defaults) {
+  protected function getBillingDefaults(array $defaults): array {
     // set default country from config if no country set
     $config = CRM_Core_Config::singleton();
     $billingLocationTypeID = CRM_Core_BAO_LocationType::getBilling();

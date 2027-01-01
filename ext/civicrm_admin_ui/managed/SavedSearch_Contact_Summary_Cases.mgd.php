@@ -132,7 +132,7 @@ return [
         'settings' => [
           'description' => NULL,
           'sort' => [],
-          'limit' => 50,
+          'limit' => 20,
           'pager' => [
             'show_count' => TRUE,
             'expose_limit' => TRUE,
@@ -252,7 +252,6 @@ return [
                   'text' => 'Delete',
                   'icon' => 'fa-trash',
                   'target' => 'crm-popup',
-                  'action' => '',
                   'style' => 'danger',
                   'join' => '',
                   'path' => '',
@@ -267,7 +266,6 @@ return [
                     ],
                   ],
                   'task' => 'delete',
-                  'conditions' => [],
                 ],
               ],
               'type' => 'menu',

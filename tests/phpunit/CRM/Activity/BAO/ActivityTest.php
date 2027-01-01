@@ -1063,9 +1063,6 @@ class CRM_Activity_BAO_ActivityTest extends CiviUnitTestCase {
   /**
    * @dataProvider getActivityDateData
    *
-   * @param $params
-   * @param $expected
-   *
    * @throws \CRM_Core_Exception
    */
   public function testActivityRelativeDateFilter($params, $expected): void {
@@ -1887,9 +1884,6 @@ $text
    *
    * @dataProvider targetAndAssigneeProvider
    *
-   * @param array $do_first
-   * @param array $do_second
-   *
    * @throws \CRM_Core_Exception
    */
   public function testTargetAssigneeVariations(array $do_first, array $do_second) {
@@ -1962,9 +1956,6 @@ $text
    * in as a scalar when there's only one of them.
    *
    * @dataProvider targetAndAssigneeProvider
-   *
-   * @param array $do_first
-   * @param array $do_second
    *
    * @throws \CRM_Core_Exception
    */
@@ -2591,8 +2582,6 @@ $text
   }
 
   /**
-   * @param $activityId
-   *
    * @throws \CRM_Core_Exception
    * @throws \Civi\API\Exception\UnauthorizedException
    */
@@ -2612,11 +2601,6 @@ $text
   }
 
   /**
-   * @param int $contactId
-   * @param bool $passPhoneTypeInContactDetails
-   * @param $contactDetails
-   *
-   * @return array
    * @throws \CRM_Core_Exception
    */
   protected function createMobilePhone(int $contactId, bool $passPhoneTypeInContactDetails, $contactDetails): array {

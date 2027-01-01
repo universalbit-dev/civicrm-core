@@ -594,10 +594,6 @@ class CRM_Report_Form_Contribute_History extends CRM_Report_Form {
     }
   }
 
-  /**
-   * @param $sql
-   * @param $rows
-   */
   public function buildRows($sql, &$rows) {
     $contactIds = [];
 
@@ -690,11 +686,10 @@ class CRM_Report_Form_Contribute_History extends CRM_Report_Form {
   }
 
   /**
-   * @param $contactIds
-   *
-   * @return array
+   * @param array<int|string> $contactIds
+   * @return array[]
    */
-  public function buildContributionRows($contactIds) {
+  public function buildContributionRows(array $contactIds): array {
     $rows = [];
     if (empty($contactIds)) {
       return $rows;
@@ -746,11 +741,10 @@ class CRM_Report_Form_Contribute_History extends CRM_Report_Form {
   }
 
   /**
-   * @param $contactIds
-   *
-   * @return array
+   * @param array<int|string> $contactIds
+   * @return array{0: array[][], 1: array<int|string>}
    */
-  public function buildRelationshipRows($contactIds) {
+  public function buildRelationshipRows(array $contactIds): array {
     $relationshipRows = $relatedContactIds = [];
     if (empty($contactIds)) {
       return [$relationshipRows, $relatedContactIds];

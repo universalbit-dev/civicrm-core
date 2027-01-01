@@ -1105,6 +1105,28 @@ class CRM_Member_BAO_MembershipTest extends CiviUnitTestCase {
   }
 
   /**
+   * Saving a membership with writeRecord() does not add a default line item.
+   *
+   * Only APIv3 Membership.create and the deprecated create() add one.
+   */
+  public function testWriteRecordDoesNotAddDefaultLineItem(): void {
+    $membershipID = CRM_Member_BAO_Membership::writeRecord([
+      'contact_id' => $this->individualCreate(),
+      'membership_type_id' => $this->createMembershipType($this->organizationCreate())['id'],
+      'join_date' => '2026-01-01',
+      'start_date' => '2026-01-01',
+      'end_date' => '2026-12-31',
+      'status_id' => $this->getMembershipStatusID('Current'),
+      'skipStatusCal' => TRUE,
+    ])->id;
+
+    $this->assertCount(0, LineItem::get(FALSE)
+      ->addWhere('entity_table', '=', 'civicrm_membership')
+      ->addWhere('entity_id', '=', $membershipID)
+      ->execute());
+  }
+
+  /**
    * Creates the given amount of contacts.
    *
    * @param int $count
@@ -1122,8 +1144,6 @@ class CRM_Member_BAO_MembershipTest extends CiviUnitTestCase {
 
   /**
    * Deletes related memberships for given parent membership ID.
-   *
-   * @param int $parentMembershipID
    *
    * @throws \CRM_Core_Exception
    */
@@ -1152,8 +1172,6 @@ class CRM_Member_BAO_MembershipTest extends CiviUnitTestCase {
 
   /**
    * Checks the given membership ID can be found.
-   *
-   * @param int $membershipID
    */
   private function assertMembershipExists(int $membershipID): void {
     try {
